@@ -1,0 +1,63 @@
+# Parte C: raciocínio do 4B sobre SQLite FTS5
+
+Aprovado pelo utilizador em 2026-12-03.
+
+## Objetivo
+
+Saber, com dados reais e perguntas não usadas para afinar, **que técnica melhora o raciocínio do `qwen3.5:4b` e quanto custa em tempo**. Tudo local.
+
+**Fora do âmbito:** problemas abertos, textos longos (ponto 11), embeddings para sinónimos, modelo maior que a memória (ponto 14).
+
+**Seria um falhanço:** afinar nas perguntas guardadas; confundir falha de pesquisa com falha de raciocínio; apresentar como ganho uma diferença que é ruído.
+
+## Dados (em `data/`, fora do git)
+
+| Conjunto | Origem | Licença | SHA-256 |
+| --- | --- | --- | --- |
+| MuSiQue-Ans dev, 2417 perguntas de 2 a 4 saltos | `hf.co/dgslibisey/MuSiQue` | CC BY 4.0 | `15fa6379…abf3b` |
+| 2WikiMultihopQA dev, 12 576 perguntas (comparação, datas, relações) | `hf.co/xanhho/2WikiMultihopQA` | Apache-2.0 (indicada na página) | `c0d8b60b…a8d` |
+
+- Um índice FTS5 por conjunto, com os parágrafos de **todas** as perguntas do ficheiro (título + texto).
+- Por conjunto: **100 de afinação** e **300 guardadas**, sorteadas com semente fixa e estratificadas por tipo. Cada configuração corre uma só vez nas guardadas, depois de congelada.
+- Antes disso: **20 perguntas de afinação** (10 por conjunto) para medir o tempo real.
+
+## Configurações
+
+| Nome | O que muda em relação à base |
+| --- | --- |
+| `base` | FTS5, 5 parágrafos, sem pensamento, uma chamada |
+| `closed` | sem parágrafos (o que o modelo sabe de cor) |
+| `oracle`, `oracle_think` | parágrafos certos (teto do 4B, sem e com pensamento) |
+| `base_k10` | 10 parágrafos (controlo: ver mais texto já ajuda?) |
+| `think` | pensamento ligado |
+| `steps` | ciclo: pesquisa → resposta parcial → próxima pesquisa (até 4 saltos) |
+| `tools` | o modelo extrai valores, o código compara datas e faz contas |
+| `graph` | só 2Wiki: o modelo indica entidade e relações, o código percorre os triplos |
+| `verify` | 3 tentativas; o código só aceita respostas presentes nos parágrafos e escolhe a mais votada |
+
+`graph` usa triplos anotados do próprio conjunto: é um **majorante otimista** (como se a extração de relações fosse perfeita), não é comparável com as outras.
+
+No fim: a combinação das técnicas que ganharem na afinação.
+
+## Parâmetros fixos
+
+`temperature 0`, `seed 1`, `presence_penalty 1.5` (o do modelo), `num_ctx 8192`; `num_predict` 200 sem pensamento, 4096 com pensamento. A resposta pedida é curta, para poder ser comparada.
+
+## Medidas
+
+- Certo exato (EM) e F1 por palavras, com as respostas alternativas aceites.
+- Fração dos parágrafos certos encontrados (separa pesquisa de raciocínio).
+- Tempo por pergunta (mediana, p95), tokens, respostas cortadas (contam como erro).
+- Comparação com a `base` pergunta a pergunta: teste de McNemar exato.
+- Resultados em `data/results/*.jsonl`, uma linha por (configuração, pergunta): o que já está feito não se repete.
+
+"Nível de um modelo gigante": o teto local, e ao lado resultados publicados de modelos grandes, marcados como não comparáveis diretamente (outra pesquisa, outras amostras).
+
+## Código
+
+- `cortex/fts.py`: arquivo FTS5 (construir, pesquisar, saltar termos frequentes).
+- `cortex/reasoning.py`: as configurações.
+- `eval_reasoning.py`: dados, divisões, métricas, execução e relatório.
+- `test_reasoning_unit.py`: testes sem modelo.
+
+**Fase 2, só depois dos resultados:** levar as técnicas vencedoras para `engine.py`/`intelligence.py` sobre o `cortex/fts.py` e retirar o armazenamento antigo.
