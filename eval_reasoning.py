@@ -205,8 +205,9 @@ def report(name: str, split: str) -> None:
         console.print(f"{name}/{split}: no results for the current code")
         return
     table = Table(title=f"{name} / {split}", padding=0)
-    # "EM % found" keeps only questions with every gold paragraph retrieved: reasoning apart from search
-    for col in ("config", "n", "EM %", "F1 %", "recall %", "EM % found (n)", "abstain", "median s", "p95 s",
+    # "both found": config / base EM on the questions where both retrieved every gold paragraph, so that
+    # reasoning is compared apart from search and on the same questions
+    for col in ("config", "n", "EM %", "F1 %", "recall %", "both found EM % cfg/base (n)", "abstain", "median s", "p95 s",
                 "out tok", "cut", "budget", "vs base +/-", "p"):
         table.add_column(col)
     base = {qid: r for (config, qid), r in rows.items() if config == "base"}
@@ -217,7 +218,8 @@ def report(name: str, split: str) -> None:
         n = len(mine)
         secs = sorted(r["seconds"] for r in mine)
         recalls = [r["recall"] for r in mine if r["recall"] is not None]
-        found = [r["em"] for r in mine if r["recall"] == 1]
+        found = [(r["em"], base[r["id"]]["em"]) for r in mine
+                 if r["recall"] == 1 and r["id"] in base and base[r["id"]]["recall"] == 1]
         pairs = [(r["em"], base[r["id"]]["em"]) for r in mine if r["id"] in base]
         wins = sum(a > b for a, b in pairs)
         losses = sum(a < b for a, b in pairs)
@@ -226,7 +228,8 @@ def report(name: str, split: str) -> None:
             f"{100 * sum(r['em'] for r in mine) / n:.1f}",
             f"{100 * sum(r['f1'] for r in mine) / n:.1f}",
             f"{100 * statistics.mean(recalls):.1f}" if recalls else "-",
-            f"{100 * statistics.mean(found):.1f} ({len(found)})" if found else "-",
+            "{:.1f} / {:.1f} ({})".format(*(100 * statistics.mean(c) for c in zip(*found)), len(found))
+            if found else "-",
             str(sum(abstained(r["answer"]) for r in mine)),
             f"{statistics.median(secs):.1f}",
             f"{secs[math.ceil(0.95 * n) - 1]:.1f}",
