@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 RESULTS = DATA / "results"
 SPLIT_SEED = 20261203
+COOLDOWN_S = 180  # rest the GPU between configuration blocks
 SPLITS = {"tune": (0, 100), "test": (100, 400)}
 FILES = {
     "musique": (DATA / "musique" / "musique_ans_v1.0_dev.jsonl",
@@ -157,7 +158,12 @@ def read_results(name: str, split: str) -> dict[tuple[str, str], dict]:
     if not path.exists():
         return {}
     version = code_version()
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            pass  # half-written line from a crash: that question is run again
     return {(r["config"], r["id"]): r for r in rows if r["version"] == version and r["max_df"] == MAX_DF[name]}
 
 
@@ -174,10 +180,12 @@ def run(name: str, split: str, configs: list[str], limit: int | None) -> None:
     for config in configs:
         if config == "graph" and not graph:
             continue
+        pending = [q for q in picked if (config, q["id"]) not in done]
+        if not pending:
+            continue
+        time.sleep(COOLDOWN_S)
         t0 = time.perf_counter()
-        for q in picked:
-            if (config, q["id"]) in done:
-                continue
+        for q in pending:
             ctx = reasoning.Context(llm, archive.search, [(i, corpus[i]) for i in q["gold"]], graph)
             llm.reset()
             q0 = time.perf_counter()
@@ -190,13 +198,29 @@ def run(name: str, split: str, configs: list[str], limit: int | None) -> None:
             row = {"config": config, "id": q["id"], "type": q["type"], "version": version, "max_df": MAX_DF[name],
                    "answer": answer, "gold": q["answers"], "em": em, "f1": f1, "recall": recall, "seconds": seconds,
                    "calls": llm.calls, "prompt_tokens": llm.prompt_tokens, "max_prompt_tokens": llm.max_prompt_tokens,
-                   "output_tokens": llm.output_tokens, "truncated": llm.truncated, "budget_hits": llm.budget_hits}
+                   "output_tokens": llm.output_tokens, "truncated": llm.truncated, "budget_hits": llm.budget_hits,
+                   "retrieved": sorted(ctx.retrieved), "raw": llm.raw}
             with results_path(name, split).open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
             # Rest the GPU: the PC shut down during a long run. Outside the timed section.
             time.sleep(1.0)
-        print(f"{name}/{split} {config}: {len(picked)} questions, {time.perf_counter() - t0:.0f} s", flush=True)
+        print(f"{name}/{split} {config}: {len(pending)} questions, {time.perf_counter() - t0:.0f} s", flush=True)
     archive.close()
+
+
+def all_found(by_config: dict[str, dict[str, dict]]) -> set[str]:
+    """Questions where every searching configuration got every gold paragraph: reasoning apart from search."""
+    sets = [{i for i, r in v.items() if r["recall"] == 1}
+            for v in by_config.values() if any(r["recall"] is not None for r in v.values())]
+    return set.intersection(*sets) if sets else set()
+
+
+def versus(mine: list[dict], other: dict[str, dict], wanted: bool) -> str:
+    pairs = [(r["em"], other[r["id"]]["em"]) for r in mine if r["id"] in other]
+    if not wanted or not pairs:
+        return "-"
+    wins, losses = sum(a > b for a, b in pairs), sum(a < b for a, b in pairs)
+    return f"+{wins}/-{losses} ({mcnemar_p(wins, losses):.3f})"
 
 
 def report(name: str, split: str) -> None:
@@ -205,12 +229,13 @@ def report(name: str, split: str) -> None:
         console.print(f"{name}/{split}: no results for the current code")
         return
     table = Table(title=f"{name} / {split}", padding=0)
-    # "both found": config / base EM on the questions where both retrieved every gold paragraph, so that
-    # reasoning is compared apart from search and on the same questions
-    for col in ("config", "n", "EM %", "F1 %", "recall %", "both found EM % cfg/base (n)", "abstain", "median s", "p95 s",
-                "out tok", "cut", "budget", "vs base +/-", "p"):
+    for col in ("config", "n", "EM %", "F1 %", "recall %", "all found EM % (n)", "abstain", "median s", "p95 s",
+                "out tok", "cut", "budget", "vs base +/- (p)", "vs steps +/- (p)"):
         table.add_column(col)
-    base = {qid: r for (config, qid), r in rows.items() if config == "base"}
+    by_config: dict[str, dict[str, dict]] = {}
+    for (config, qid), r in rows.items():
+        by_config.setdefault(config, {})[qid] = r
+    common = all_found(by_config)
     for config in reasoning.CONFIGS:
         mine = [r for (c, _), r in rows.items() if c == config]
         if not mine:
@@ -218,26 +243,21 @@ def report(name: str, split: str) -> None:
         n = len(mine)
         secs = sorted(r["seconds"] for r in mine)
         recalls = [r["recall"] for r in mine if r["recall"] is not None]
-        found = [(r["em"], base[r["id"]]["em"]) for r in mine
-                 if r["recall"] == 1 and r["id"] in base and base[r["id"]]["recall"] == 1]
-        pairs = [(r["em"], base[r["id"]]["em"]) for r in mine if r["id"] in base]
-        wins = sum(a > b for a, b in pairs)
-        losses = sum(a < b for a, b in pairs)
+        found = [r["em"] for r in mine if r["id"] in common]
         table.add_row(
             config, str(n),
             f"{100 * sum(r['em'] for r in mine) / n:.1f}",
             f"{100 * sum(r['f1'] for r in mine) / n:.1f}",
             f"{100 * statistics.mean(recalls):.1f}" if recalls else "-",
-            "{:.1f} / {:.1f} ({})".format(*(100 * statistics.mean(c) for c in zip(*found)), len(found))
-            if found else "-",
+            f"{100 * statistics.mean(found):.1f} ({len(found)})" if found else "-",
             str(sum(abstained(r["answer"]) for r in mine)),
             f"{statistics.median(secs):.1f}",
             f"{secs[math.ceil(0.95 * n) - 1]:.1f}",
             f"{statistics.mean(r['output_tokens'] for r in mine):.0f}",
             str(sum(r["truncated"] for r in mine)),
             str(sum(r.get("budget_hits", 0) > 0 for r in mine)),
-            "-" if config == "base" else f"+{wins}/-{losses}",
-            "-" if config == "base" else f"{mcnemar_p(wins, losses):.3f}",
+            versus(mine, by_config.get("base", {}), config != "base"),
+            versus(mine, by_config.get("steps", {}), config != "steps"),
         )
     console.print(table)
     console.print(f"largest prompt: {max(r['max_prompt_tokens'] for r in rows.values())} tokens "

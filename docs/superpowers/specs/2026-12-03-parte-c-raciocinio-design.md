@@ -59,6 +59,16 @@ Depois da primeira medição em 20 perguntas de afinação:
 - **Coluna `abstain`:** conta também "not mentioned", "does not state", etc.
 - **Pausa de 1 s entre perguntas:** o PC desligou-se durante uma corrida longa.
 
+### Decisões antes das 300 perguntas (utilizador, 2026-12-03)
+
+- **Pensamento:** não é medido nas 300; fica o que se mediu nas amostras de 20 (opção C).
+- **`combined`:** pesquisa em etapas (até 4 saltos, 3 parágrafos por salto), contexto limpo, comparação por código quando há o que comparar e, senão, resposta direta. A coluna de parágrafos certos conta só o que a síntese vê.
+- **`tools`:** direção das comparações explicada no pedido; intervalos como "1959-2004" separados por código.
+- **Nas 300:** `base`, `closed`, `oracle`, `steps`, `tools`, `combined` nos dois conjuntos; `base_k10` só no MuSiQue; `graph` só no 2Wiki; sem `verify`, `think` e `oracle_think`.
+- **Registos:** cada linha guarda os parágrafos encontrados e as respostas em bruto.
+- **Relatório:** acertos nas perguntas em que **todas** as configurações com pesquisa encontraram tudo; comparação também com `steps`.
+- **Proteção da gráfica:** 1 s entre perguntas e 180 s antes de cada bloco de configuração.
+
 ## Medidas
 
 - Certo exato (EM) e F1 por palavras, com as respostas alternativas aceites.

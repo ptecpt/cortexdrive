@@ -46,7 +46,9 @@ _OPERATIONS = ["none", "earliest", "latest", "longest_span", "shortest_span", "s
 _OPERATION_HELP = (
     "operation: none (the answer is read directly); earliest / latest (which item has the earlier / later date, "
     "e.g. 'older' person = earliest birth date); longest_span / shortest_span (who lived or lasted longer / shorter: "
-    "value = start date, end = end date); same (yes/no: do the items have the same value); difference; sum."
+    "value = start date, end = end date); same (yes/no: do the items have the same value); difference; sum. "
+    "Mind the direction: younger / born later / released more recently = latest; older / born first / died first "
+    "/ released first = earliest."
 )
 _TOOLS = (
     "Extract from the paragraphs the values needed to answer the question. A program, not you, will compare "
@@ -90,7 +92,7 @@ _TOOLS_SCHEMA = _schema(
 
 
 class LLM:
-    """Ollama call that records tokens, time, length cut-offs and exhausted thinking budgets."""
+    """Ollama call that records tokens, time, length cut-offs, exhausted thinking budgets and raw outputs."""
 
     def __init__(self) -> None:
         self.reset()
@@ -103,6 +105,7 @@ class LLM:
         self.truncated = False
         self.budget_hits = 0
         self.seconds = 0.0
+        self.raw: list[str] = []
 
     def __call__(
         self, system: str, user: str, *, think: bool = False, num_predict: int = 200,
@@ -121,6 +124,9 @@ class LLM:
         self.prompt_tokens += resp.prompt_eval_count or 0
         self.max_prompt_tokens = max(self.max_prompt_tokens, resp.prompt_eval_count or 0)
         self.output_tokens += resp.eval_count or 0
+        if think and resp.message.thinking:
+            self.raw.append(f"<think>{resp.message.thinking}</think>")
+        self.raw.append(resp.message.content or "")
         if think and resp.done_reason == "length":
             self.budget_hits += 1
             notes = resp.message.thinking or ""
@@ -187,7 +193,10 @@ def oracle_think(question: str, ctx: Context) -> str:
     return _answer(ctx, question, ctx.gold, think=True, num_predict=THINK_BUDGET)
 
 
-def steps(question: str, ctx: Context, max_hops: int = 4) -> str:
+def _hops(
+    question: str, ctx: Context, keep: int, max_hops: int = 4
+) -> tuple[str | None, list[str], dict[int, str]]:
+    """Search -> partial answer -> next search. Returns (early final answer, notes, kept paragraphs)."""
     notes: list[str] = []
     asked: set[str] = set()
     seen: dict[int, str] = {}
@@ -195,14 +204,21 @@ def steps(question: str, ctx: Context, max_hops: int = 4) -> str:
         noted = "\n".join(notes) or "(none)"
         plan = ctx.llm(_PLAN, f"Question: {question}\nNotes:\n{noted}").strip()
         if notes and plan.upper().startswith("FINAL:"):
-            return clean_answer(plan)
+            return clean_answer(plan), notes, seen
         sub = plan[7:].strip() if plan.upper().startswith("SEARCH:") else question
         if sub.lower() in asked:
             break
         asked.add(sub.lower())
         hits = ctx.find(sub)
-        seen.update(hits[:2])
+        seen.update(hits[:keep])
         notes.append(f"- {sub} -> {_answer(ctx, sub, hits)}")
+    return None, notes, seen
+
+
+def steps(question: str, ctx: Context) -> str:
+    final, notes, seen = _hops(question, ctx, keep=2)
+    if final is not None:
+        return final
     return clean_answer(ctx.llm(_GROUNDED, _prompt(question, list(seen.items()), "\nNotes:\n" + "\n".join(notes))))
 
 
@@ -230,8 +246,20 @@ def _number(text: str) -> float | None:
     return float(found[0]) if found else None
 
 
-def compute(operation: str, items: list[dict], answer: str = "") -> str:
-    """The exact part: compare dates or do arithmetic on the values the model extracted."""
+_RANGE = re.compile(r"\s*[–—]\s*|\s+-\s+|(?<=\d{4})-(?=\d{4})")
+
+
+def _split_range(item: dict) -> dict:
+    """{"value": "1959-2004"} -> value "1959", end "2004" (ISO dates are left alone)."""
+    parts = _RANGE.split(str(item.get("value", "")))
+    if len(parts) == 2 and not item.get("end") and all(parse_date(x) for x in parts):
+        return {**item, "value": parts[0], "end": parts[1]}
+    return item
+
+
+def exact(operation: str, items: list[dict]) -> str | None:
+    """Compare dates or do arithmetic on the values the model extracted; None when they do not suffice."""
+    items = [_split_range(i) for i in items]
     values = [str(i.get("value", "")) for i in items]
     if operation == "same" and len(values) >= 2:
         return "yes" if len({normalize_text(v).strip() for v in values}) == 1 else "no"
@@ -253,7 +281,12 @@ def compute(operation: str, items: list[dict], answer: str = "") -> str:
         if len(numbers) >= 2:
             result = abs(numbers[0] - numbers[1]) if operation == "difference" else sum(numbers)
             return f"{result:g}"
-    return answer or (values[-1] if values else "unknown")
+    return None
+
+
+def compute(operation: str, items: list[dict], answer: str = "") -> str:
+    last = str(items[-1].get("value", "")) if items else ""
+    return exact(operation, items) or answer or last or "unknown"
 
 
 def _json(text: str) -> dict:
@@ -264,10 +297,23 @@ def _json(text: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def tools(question: str, ctx: Context) -> str:
-    data = _json(ctx.llm(_TOOLS, _prompt(question, ctx.find(question)), schema=_TOOLS_SCHEMA, num_predict=400))
+def _extract(question: str, ctx: Context, paragraphs: list[tuple[int, str]]) -> tuple[str, list[dict], str]:
+    data = _json(ctx.llm(_TOOLS, _prompt(question, paragraphs), schema=_TOOLS_SCHEMA, num_predict=400))
     items = [i for i in data.get("items") or [] if isinstance(i, dict) and "label" in i]
-    return clean_answer(compute(data.get("operation", "none"), items, str(data.get("answer", ""))))
+    return data.get("operation", "none"), items, str(data.get("answer", ""))
+
+
+def tools(question: str, ctx: Context) -> str:
+    return clean_answer(compute(*_extract(question, ctx, ctx.find(question))))
+
+
+def combined(question: str, ctx: Context) -> str:
+    """Multi-hop only to search; then a clean context, code comparison if it applies, else a direct answer."""
+    paragraphs = list(_hops(question, ctx, keep=3)[2].items())
+    ctx.retrieved = {i for i, _ in paragraphs}  # recall counts only what the synthesis sees
+    operation, items, _ = _extract(question, ctx, paragraphs)
+    computed = exact(operation, items)
+    return clean_answer(computed) if computed else _answer(ctx, question, paragraphs)
 
 
 def entity_key(name: str) -> str:
@@ -331,5 +377,5 @@ def verify(question: str, ctx: Context, attempts: int = 3) -> str:
 
 CONFIGS: dict[str, Callable[[str, Context], str]] = {
     f.__name__: f
-    for f in (base, closed, oracle, oracle_think, base_k10, think, steps, tools, graph, verify)
+    for f in (base, closed, oracle, oracle_think, base_k10, think, steps, tools, combined, graph, verify)
 }

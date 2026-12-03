@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import ollama
 
 from cortex.fts import FtsArchive
-from cortex.reasoning import LLM, Context, add_initial_aliases, clean_answer, compute, graph, parse_date, steps, supported, verify
-from eval_reasoning import abstained, mcnemar_p, score, stratified_order
+from cortex.reasoning import LLM, Context, add_initial_aliases, clean_answer, combined, compute, exact, graph, parse_date, steps, supported, verify
+from eval_reasoning import abstained, all_found, versus, mcnemar_p, score, stratified_order
 
 # FTS5 archive: accented names stay whole, frequent words are skipped
 with tempfile.TemporaryDirectory() as tmp:
@@ -35,6 +35,11 @@ lives = [{"label": "A", "value": "1900", "end": "1990"}, {"label": "B", "value":
 assert compute("longest_span", lives) == "A"
 assert compute("none", [], "Faro") == "Faro"
 assert compute("earliest", films[:1], "fallback") == "fallback"
+assert exact("earliest", films[:1]) is None
+ranged = [{"label": "Csaba", "value": "1959-2004"}, {"label": "Henry", "value": "1907 – 1977"}]
+assert compute("longest_span", ranged) == "Henry" and compute("earliest", ranged) == "Henry"
+iso = [{"label": "A", "value": "1921-08-28"}, {"label": "B", "value": "1920-01-01"}]
+assert compute("earliest", iso) == "B"
 
 assert clean_answer("Reasoning...\n**Answer:** Miquette Giraudy.") == "Miquette Giraudy"
 
@@ -67,6 +72,23 @@ assert verify("Where was Ana born?", Context(fake("Faro", "Braga", "Braga"), sea
 ctx = Context(fake("SEARCH: Where was Ana born?", "Porto", "FINAL: Porto"), search, [])
 assert steps("Where was Ana born?", ctx) == "Porto"
 
+# combined: search in steps, then code comparison over a clean context
+extraction = ('{"operation": "latest", "items": [{"label": "Ana", "value": "1950"},'
+              ' {"label": "Rui", "value": "1980"}], "answer": "Ana"}')
+ctx = Context(fake("SEARCH: When was Ana born?", "1950", "FINAL: x", extraction), search, [])
+assert combined("Who is younger, Ana or Rui?", ctx) == "Rui" and ctx.retrieved == {7}
+# ... and a direct answer when there is nothing to compute
+nothing = '{"operation": "none", "items": [], "answer": ""}'
+ctx = Context(fake("SEARCH: Where was Ana born?", "Porto", "FINAL: x", nothing, "Porto"), search, [])
+assert combined("Where was Ana born?", ctx) == "Porto"
+
+# Report: reasoning compared only where every searching configuration found everything
+rows = {"base": {"a": {"id": "a", "recall": 1, "em": 0}, "b": {"id": "b", "recall": 0.5, "em": 0}},
+        "steps": {"a": {"id": "a", "recall": 1, "em": 1}, "b": {"id": "b", "recall": 1, "em": 1}},
+        "closed": {"a": {"id": "a", "recall": None, "em": 0}}}
+assert all_found(rows) == {"a"}
+assert versus(list(rows["steps"].values()), rows["base"], True) == "+2/-0 (0.500)"
+
 triples = {("film x", "director"): "Rui", ("rui", "date of birth"): "1950", ("film y", "director"): "Eva",
            ("eva", "date of birth"): "1960"}
 reply = '{"entities": ["Film X", "Film Y"], "relations": ["director", "date of birth"], "operation": "latest"}'
@@ -90,6 +112,7 @@ def chat(model, messages, think, format, options):
 real_chat, ollama.chat = ollama.chat, chat
 llm = LLM()
 assert llm("s", "q", think=True, num_predict=5) == "Porto"
+assert llm.raw == ["<think>Ana... wait</think>", "", "Porto"]
 assert llm.budget_hits == 1 and llm.calls == 2 and llm.output_tokens == 10 and not llm.truncated
 assert sent[1][0] is False and "Ana... wait" in sent[1][1]
 ollama.chat = real_chat
