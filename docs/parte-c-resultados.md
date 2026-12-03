@@ -37,20 +37,20 @@ Cortadas: `tools` 3, `combined` 1.
 
 Cortadas: `tools` 1. `graph` usa os triplos anotados do próprio conjunto: é um majorante otimista.
 
-**Várias comparações em simultâneo** (12 por conjunto). Com correção de Holm, no 2Wiki `combined` vs `base` mantém-se claro (p<0,001); `steps` vs `base` e `combined` vs `steps` ficam em p=0,049, mesmo no limite: são indícios. No MuSiQue só `oracle` e `closed` resistem.
+**Várias comparações em simultâneo** (11 por conjunto). Com correção de Holm, no 2Wiki `combined` vs `base` mantém-se claro (p<0,001); `steps` vs `base` e `combined` vs `steps` ficam em p=0,049, mesmo no limite: são indícios. No 2Wiki, `tools` pior que `steps` também resiste (p=0,003). No MuSiQue só `oracle` e `closed` resistem.
 
 ## Raciocínio separado da pesquisa
 
-`steps` e `combined` fizeram **exatamente as mesmas pesquisas** nas 600 perguntas; só muda a forma de responder. Nas perguntas em que acharam todos os parágrafos certos:
+`steps` e `combined` fizeram **exatamente as mesmas pesquisas** nas 600 perguntas; mudam o que a síntese vê e a forma de responder (ver a ressalva). Nas perguntas em que acharam todos os parágrafos certos (análise feita depois de ver os resultados, com p sem correção):
 
 | Conjunto | Perguntas | `steps` certas | `combined` certas | p |
 | --- | --- | --- | --- | --- |
 | MuSiQue | 87 | 47 | 41 | 0,263 |
 | 2Wiki | 222 | 121 | 139 | 0,018 |
 
-Ressalva: `steps` pesquisa 5 parágrafos por salto (é isso que a coluna "parágrafos certos" conta) mas na síntese só vê 2 de cada, além das notas.
+Ressalva: `steps` pesquisa 5 parágrafos por salto (é isso que a coluna "parágrafos certos" conta) mas na síntese só vê 2 de cada, além das notas; `combined` vê os 5. A diferença mistura mais contexto com outra síntese.
 
-A coluna "all found" do `report` (perguntas em que **todas** as configurações acharam tudo, incluindo a `base`) fica com só 22 perguntas no MuSiQue e 82 no 2Wiki, as mais fáceis. Aí nenhuma técnica de pesquisa bate a `base`; `graph` fica muito abaixo (30,5 contra 78,0%).
+A coluna "all found" do `report` (perguntas em que **todas** as configurações acharam tudo, incluindo a `base`) fica com só 22 perguntas no MuSiQue e 82 no 2Wiki, as mais fáceis. Com tão poucas perguntas nenhuma diferença para a `base` é significativa, exceto `graph`, que fica muito abaixo (30,5 contra 78,0%).
 
 ## Por tipo de pergunta (certo exato %)
 
@@ -155,4 +155,11 @@ python -X utf8 eval_reasoning.py run --split test --dataset 2wiki --configs base
 python -X utf8 eval_reasoning.py report --split test
 ```
 
-Os resultados pergunta a pergunta, com as respostas em bruto, estão em `data/results/` (fora do git, só na worktree onde se correu). As análises por tipo, por caminho do cálculo, a comparação com pesquisa idêntica e a correção de Holm foram feitas à parte sobre esses ficheiros, não pelo `report`.
+Os resultados pergunta a pergunta, com as respostas em bruto, estão em `data/results/` (fora do git, só na worktree onde se correu). As análises por tipo, por caminho do cálculo, a comparação com pesquisa idêntica e a correção de Holm não vêm do `report`; saem destes scripts, corridos na raiz do repositório:
+
+```
+python -X utf8 -P analysis/by_type.py
+python -X utf8 -P analysis/code_path.py
+python -X utf8 -P analysis/paired_holm.py
+python -X utf8 -P analysis/tune_validation.py   # tabela de validação da afinação
+```

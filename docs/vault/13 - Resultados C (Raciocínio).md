@@ -13,7 +13,7 @@ created: 2026-12-03
 
 `qwen3.5:4b` local sobre SQLite FTS5, 300 perguntas reais por conjunto, nunca usadas para afinar, com o código congelado.
 
-Código: branch `claude/mystifying-mcclintock-e6ec0f` (código `ea24f62`, relatório `ef84891`, sem push). Não está no `main`. Relatório completo: `docs/parte-c-resultados.md` nessa branch.
+Código: branch `claude/mystifying-mcclintock-e6ec0f` (código `ea24f62`, relatório a partir de `ef84891`, sem push). Não está no `main`. Relatório completo: `docs/parte-c-resultados.md` nessa branch.
 
 ## Resultado
 
@@ -35,6 +35,8 @@ Certo exato (resposta igual à esperada):
 - **Cálculo por código:** nas comparações do 2Wiki, quando atua, acerta 59 de 61 (`combined`). No MuSiQue atuou 10 vezes e errou as 10.
 - **`tools` piora nas comparações entre realizadores** (31 contra 57%): falha conhecida, não corrigida porque o código estava congelado.
 - **Pensamento:** só amostras de 20; muito caro e sem sinal de ganho. Não medido nas 300.
+
+A reprodução não é exata ao bit: repetindo o `oracle` em 100 perguntas, 3 respostas mudaram.
 
 ## Referências publicadas (não comparáveis)
 
