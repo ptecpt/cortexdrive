@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, ".")
 import eval_reasoning as e
 
-version = e.code_version()
+version = "4a3d890a53"  # code at commit ea24f62
 print("current version", version)
 for name in ("musique", "2wiki"):
     rows = [json.loads(x) for x in e.results_path(name, "tune").read_text(encoding="utf-8").splitlines()]

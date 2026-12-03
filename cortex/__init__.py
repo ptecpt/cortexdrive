@@ -1,1 +1,1 @@
-"""CortexDrive: Separating Intelligence from Knowledge via Mathematical Addressing."""
+"""CortexDrive: a small local model reasoning over knowledge kept on disk."""
