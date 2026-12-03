@@ -182,6 +182,8 @@ def run(name: str, split: str, configs: list[str], limit: int | None) -> None:
                    "output_tokens": llm.output_tokens, "truncated": llm.truncated}
             with results_path(name, split).open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            # Rest the GPU: the PC shut down during a long run. Outside the timed section.
+            time.sleep(1.0)
         print(f"{name}/{split} {config}: {len(picked)} questions, {time.perf_counter() - t0:.0f} s", flush=True)
     archive.close()
 
