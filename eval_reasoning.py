@@ -116,6 +116,17 @@ def score(answer: str, golds: list[str]) -> tuple[int, float]:
     return em, f1
 
 
+_ABSTAIN = re.compile(
+    r"^unknown|\b(not (mentioned|stated|provided|specified|found|given)|missing)\b"
+    r"|\bdo(es)? not (state|mention|say|specify|provide|contain)\b|\bno (information|mention)\b",
+    re.I,
+)
+
+
+def abstained(answer: str) -> bool:
+    return _ABSTAIN.search(answer) is not None
+
+
 def mcnemar_p(wins: int, losses: int) -> float:
     """Exact two-sided McNemar test on the discordant pairs."""
     n = wins + losses
@@ -195,7 +206,7 @@ def report(name: str, split: str) -> None:
         return
     table = Table(title=f"{name} / {split}", padding=0)
     # "EM % found" keeps only questions with every gold paragraph retrieved: reasoning apart from search
-    for col in ("config", "n", "EM %", "F1 %", "recall %", "EM % found (n)", "unknown", "median s", "p95 s",
+    for col in ("config", "n", "EM %", "F1 %", "recall %", "EM % found (n)", "abstain", "median s", "p95 s",
                 "out tok", "cut", "budget", "vs base +/-", "p"):
         table.add_column(col)
     base = {qid: r for (config, qid), r in rows.items() if config == "base"}
@@ -216,7 +227,7 @@ def report(name: str, split: str) -> None:
             f"{100 * sum(r['f1'] for r in mine) / n:.1f}",
             f"{100 * statistics.mean(recalls):.1f}" if recalls else "-",
             f"{100 * statistics.mean(found):.1f} ({len(found)})" if found else "-",
-            str(sum(r["answer"].lower().startswith("unknown") for r in mine)),
+            str(sum(abstained(r["answer"]) for r in mine)),
             f"{statistics.median(secs):.1f}",
             f"{secs[math.ceil(0.95 * n) - 1]:.1f}",
             f"{statistics.mean(r['output_tokens'] for r in mine):.0f}",

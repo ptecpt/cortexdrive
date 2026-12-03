@@ -26,7 +26,9 @@ THINK_BUDGET = 1500
 _GROUNDED = (
     "Answer the question using only the paragraphs given. Reply with the answer only, "
     "in as few words as possible, with no explanation. For yes/no questions reply yes or no. "
-    "Always give your best answer."
+    "Every question has an answer: you may combine facts from several paragraphs and make the most "
+    "reasonable inference, and you must never say that the information is missing. "
+    "As soon as you have a likely answer, stop deliberating and give it."
 )
 _CLOSED = (
     "Answer the question from your own knowledge. Reply with the answer only, in as few words "
@@ -57,8 +59,12 @@ _TOOLS = (
 _GRAPH = (
     "Translate the question into a lookup in a knowledge graph. A program will follow the relations.\n"
     "entities: the names written in the question where each lookup starts.\n"
-    "relations: the chain of relations to follow from every entity, in order (e.g. 'director of film X born when' "
-    "= director, date of birth).\n" + _OPERATION_HELP + "\n"
+    "relations: the chain of relations to follow from every entity, in order, each step listed once.\n"
+    "Examples: 'Where was the director of film X born?' = entities [X], relations [director, place of birth]. "
+    "'Which film has the director born later, X or Y?' = entities [X, Y], relations [director, date of birth], "
+    "latest. 'What nationality is the composer of film X?' = entities [X], relations [composer, country of "
+    "citizenship] (a person has a country of citizenship; a film has a country of origin).\n"
+    + _OPERATION_HELP + "\n"
     "For longest_span / shortest_span the relations end at the person and the program reads birth and death dates."
 )
 
@@ -119,7 +125,7 @@ class LLM:
             self.budget_hits += 1
             notes = resp.message.thinking or ""
             return self(system, f"{user}\n\nYour reasoning so far:\n{notes}\n\n"
-                                "The time to think is over. Reply with the answer only.")
+                                "The time to think is over. Give the most likely answer, and only the answer.")
         self.truncated |= resp.done_reason == "length"
         return (resp.message.content or "").strip()
 
@@ -318,8 +324,9 @@ def supported(answer: str, paragraphs: list[tuple[int, str]]) -> bool:
 def verify(question: str, ctx: Context, attempts: int = 3) -> str:
     paragraphs = ctx.find(question)
     answers = [_answer(ctx, question, paragraphs, temperature=0.7, seed=s) for s in range(1, attempts + 1)]
-    votes = Counter(a.lower() for a in answers if supported(a, paragraphs))
-    return votes.most_common(1)[0][0] if votes else "unknown"
+    # With nothing supported, keep the majority: abstaining is always scored wrong
+    votes = Counter([a.lower() for a in answers if supported(a, paragraphs)] or [a.lower() for a in answers])
+    return votes.most_common(1)[0][0]
 
 
 CONFIGS: dict[str, Callable[[str, Context], str]] = {

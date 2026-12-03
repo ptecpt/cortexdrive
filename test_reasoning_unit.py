@@ -8,7 +8,7 @@ import ollama
 
 from cortex.fts import FtsArchive
 from cortex.reasoning import LLM, Context, add_initial_aliases, clean_answer, compute, graph, parse_date, steps, supported, verify
-from eval_reasoning import mcnemar_p, score, stratified_order
+from eval_reasoning import abstained, mcnemar_p, score, stratified_order
 
 # FTS5 archive: accented names stay whole, frequent words are skipped
 with tempfile.TemporaryDirectory() as tmp:
@@ -49,12 +49,20 @@ def fake(*replies):
     return lambda system, user, **kw: queue.pop(0)
 
 
+assert abstained("unknown") and abstained("The provided text does not state who wrote the show")
+assert abstained("Not mentioned in the text") and not abstained("Porto")
+assert abstained("Information missing") and abstained("Information is not provided")
+
+
 def search(query, k):
     return [(7, "Ana was born in Porto.")]
 
 
 ctx = Context(fake("Lisbon", "Porto", "Porto"), search, [])
 assert verify("Where was Ana born?", ctx) == "porto" and ctx.retrieved == {7}
+
+# Nothing supported: the majority answer is kept
+assert verify("Where was Ana born?", Context(fake("Faro", "Braga", "Braga"), search, [])) == "braga"
 
 ctx = Context(fake("SEARCH: Where was Ana born?", "Porto", "FINAL: Porto"), search, [])
 assert steps("Where was Ana born?", ctx) == "Porto"

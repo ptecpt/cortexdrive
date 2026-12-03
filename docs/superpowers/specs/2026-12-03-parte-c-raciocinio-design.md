@@ -53,6 +53,10 @@ Depois da primeira medição em 20 perguntas de afinação:
 - **Relatório:** coluna de acertos só nas perguntas em que a pesquisa encontrou todos os parágrafos certos.
 - **Orçamento de pensamento: 1500 tokens** (em vez de 4096). O `think` foi cortado em 13 de 20 perguntas; três inspecionadas não estavam em ciclo (1 a 3% de sequências repetidas), apenas hesitavam sem parar. Quando o orçamento acaba, uma segunda chamada sem pensamento recebe o raciocínio feito e responde. A coluna `budget` conta essas perguntas.
 - **`tools`:** o pedido explica que a etiqueta é a opção comparada (o filme, não o realizador).
+- **Pedido comum:** todas as perguntas têm resposta, pode combinar parágrafos e inferir, e deve parar de deliberar quando tiver uma resposta provável (2 de 3 respostas forçadas eram desistências).
+- **`verify`:** sem nenhuma resposta presente nos parágrafos, fica a mais votada em vez de "unknown".
+- **`graph`:** três exemplos no pedido (repetia a relação "director" e confundia nacionalidade com país de origem).
+- **Coluna `abstain`:** conta também "not mentioned", "does not state", etc.
 - **Pausa de 1 s entre perguntas:** o PC desligou-se durante uma corrida longa.
 
 ## Medidas
