@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import ollama
 
 from cortex.fts import FtsArchive
-from cortex.reasoning import LLM, Context, add_initial_aliases, clean_answer, combined, compute, exact, graph, parse_date, steps, supported, verify
+from cortex.reasoning import LLM, Context, add_initial_aliases, clean_answer, combined, compute, direction, exact, graph, parse_date, steps, supported, verify
 from eval_reasoning import abstained, all_found, versus, mcnemar_p, score, stratified_order
 
 # FTS5 archive: accented names stay whole, frequent words are skipped
@@ -36,6 +36,9 @@ assert compute("longest_span", lives) == "A"
 assert compute("none", [], "Faro") == "Faro"
 assert compute("earliest", films[:1], "fallback") == "fallback"
 assert exact("earliest", films[:1]) is None
+assert direction("Who is younger, A or B?", "earliest") == "latest"
+assert direction("Which film came out first, A or B?", "latest") == "earliest"
+assert direction("Who is older?", "same") == "same" and direction("Which?", "latest") == "latest"
 ranged = [{"label": "Csaba", "value": "1959-2004"}, {"label": "Henry", "value": "1907 – 1977"}]
 assert compute("longest_span", ranged) == "Henry" and compute("earliest", ranged) == "Henry"
 iso = [{"label": "A", "value": "1921-08-28"}, {"label": "B", "value": "1920-01-01"}]

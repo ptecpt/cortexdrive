@@ -62,8 +62,8 @@ Depois da primeira medição em 20 perguntas de afinação:
 ### Decisões antes das 300 perguntas (utilizador, 2026-12-03)
 
 - **Pensamento:** não é medido nas 300; fica o que se mediu nas amostras de 20 (opção C).
-- **`combined`:** pesquisa em etapas (até 4 saltos, 3 parágrafos por salto), contexto limpo, comparação por código quando há o que comparar e, senão, resposta direta. A coluna de parágrafos certos conta só o que a síntese vê.
-- **`tools`:** direção das comparações explicada no pedido; intervalos como "1959-2004" separados por código.
+- **`combined`:** pesquisa em etapas (até 4 saltos, todos os parágrafos devolvidos), contexto limpo, comparação por código quando há o que comparar e, senão, resposta direta. A coluna de parágrafos certos conta só o que a síntese vê.
+- **`tools`:** a direção (mais novo, primeiro…) é decidida por código a partir da pergunta, porque só o pedido não chegou; intervalos como "1959-2004" separados por código.
 - **Nas 300:** `base`, `closed`, `oracle`, `steps`, `tools`, `combined` nos dois conjuntos; `base_k10` só no MuSiQue; `graph` só no 2Wiki; sem `verify`, `think` e `oracle_think`.
 - **Registos:** cada linha guarda os parágrafos encontrados e as respostas em bruto.
 - **Relatório:** acertos nas perguntas em que **todas** as configurações com pesquisa encontraram tudo; comparação também com `steps`.

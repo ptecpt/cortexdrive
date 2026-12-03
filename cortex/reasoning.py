@@ -297,10 +297,22 @@ def _json(text: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def direction(question: str, operation: str) -> str:
+    """Which date wins is read from the question: the model kept picking `earliest` for "younger"."""
+    if operation not in ("earliest", "latest"):
+        return operation
+    # shortcut: these words inside a title would fool it; parse the question if that ever matters
+    if re.search(r"\b(younger|youngest|later|latest|more recent(ly)?|newer)\b", question, re.I):
+        return "latest"
+    if re.search(r"\b(older|oldest|earlier|earliest|first)\b", question, re.I):
+        return "earliest"
+    return operation
+
+
 def _extract(question: str, ctx: Context, paragraphs: list[tuple[int, str]]) -> tuple[str, list[dict], str]:
     data = _json(ctx.llm(_TOOLS, _prompt(question, paragraphs), schema=_TOOLS_SCHEMA, num_predict=400))
     items = [i for i in data.get("items") or [] if isinstance(i, dict) and "label" in i]
-    return data.get("operation", "none"), items, str(data.get("answer", ""))
+    return direction(question, data.get("operation", "none")), items, str(data.get("answer", ""))
 
 
 def tools(question: str, ctx: Context) -> str:
@@ -309,7 +321,7 @@ def tools(question: str, ctx: Context) -> str:
 
 def combined(question: str, ctx: Context) -> str:
     """Multi-hop only to search; then a clean context, code comparison if it applies, else a direct answer."""
-    paragraphs = list(_hops(question, ctx, keep=3)[2].items())
+    paragraphs = list(_hops(question, ctx, keep=5)[2].items())  # everything the searches returned
     ctx.retrieved = {i for i, _ in paragraphs}  # recall counts only what the synthesis sees
     operation, items, _ = _extract(question, ctx, paragraphs)
     computed = exact(operation, items)
