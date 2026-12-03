@@ -1,6 +1,6 @@
 # Parte C: resultados de afinação, fase 1 (2026-12-03)
 
-**Não são a prova final.** São 100 perguntas de afinação por conjunto, usadas para ajustar pedidos e código. As 300 guardadas não foram corridas. Desenho e alterações: [2026-12-03-parte-c-raciocinio-design.md](superpowers/specs/2026-12-03-parte-c-raciocinio-design.md).
+**Não são a prova final.** São 100 perguntas de afinação por conjunto, usadas para ajustar pedidos e código. Os resultados finais, nas 300 guardadas, estão em [parte-c-resultados.md](parte-c-resultados.md). Desenho e alterações: [2026-12-03-parte-c-raciocinio-design.md](superpowers/specs/2026-12-03-parte-c-raciocinio-design.md).
 
 ## Reprodução
 
@@ -59,12 +59,17 @@ Orçamento de 1500 tokens e depois resposta forçada. Em 10 perguntas: orçament
 
 Antes do orçamento, com 4096 tokens, o `think` ficou cortado em 13 de 20 perguntas, e nas 20 perguntas `think` e `oracle_think` nunca ficaram acima das versões sem pensamento. São amostras pequenas.
 
-## Falta
+## Validação antes de congelar (commit `ea24f62`, versão `4a3d890a53`)
 
-1. Todas as alterações de código **antes** de voltar a medir (qualquer uma anula os resultados em cache): corrigir o `tools`, implementar a combinação (`steps` mais cálculo por código nas comparações) e guardar as respostas em bruto do modelo.
-2. Repetir a fase 1 (cerca de 1 h) e, conforme a decisão sobre o pensamento, `think`/`oracle_think` nas 100, tudo na mesma versão.
-3. Congelar o código.
-4. Correr as 300 guardadas: cerca de 3 h sem pensamento, mais cerca de 9 h com `think` e `oracle_think`.
-5. Resultados finais aqui e numa nota 13 no vault; depois, fase 2 (levar o que ganhar para o motor).
+`tools` corrigido (direção decidida por código, intervalos separados) e `combined` nas mesmas 100 perguntas; `base` e `steps` são as linhas da fase 1 (lógica sem alterações).
+
+| Configuração | MuSiQue: EM / F1 / desistiu / s | 2Wiki: EM / F1 / desistiu / s |
+| --- | --- | --- |
+| base | 4 / 12,6 / 23 / 0,8 | 36 / 41,0 / 24 / 0,8 |
+| steps | 18 / 26,1 / 15 / 2,8 | 51 / 56,1 / 9 / 3,3 |
+| tools | 11 / 19,0 / 12 / 2,2 | 38 / 41,0 / 21 / 2,1 |
+| combined | 15 / 25,3 / 18 / 6,9 | 53 / 58,8 / 10 / 6,9 |
+
+Os segundos são médias. Decisão: não juntar ao `combined` um recurso para as desistências, porque não desistia claramente mais que `steps`.
 
 Os resultados pergunta a pergunta estão em `data/results/` (fora do git, só nesta worktree).
