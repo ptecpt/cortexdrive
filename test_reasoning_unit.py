@@ -1,0 +1,77 @@
+"""Checks for the Part C evaluation that need neither the model nor the datasets."""
+
+import tempfile
+from pathlib import Path
+
+from cortex.fts import FtsArchive
+from cortex.reasoning import Context, clean_answer, compute, graph, parse_date, steps, supported, verify
+from eval_reasoning import mcnemar_p, score, stratified_order
+
+# FTS5 archive: accented names stay whole, frequent words are skipped
+with tempfile.TemporaryDirectory() as tmp:
+    archive = FtsArchive(Path(tmp) / "a.db")
+    archive.build(["Małgorzata Braunek was an actress.", "Faro is a city.", "Porto is a city."])
+    assert archive.count() == 3
+    assert [i for i, _ in archive.search("Who is Małgorzata?", 3)] == [0]
+    archive.max_df = 1
+    assert [i for i, _ in archive.search("city of Faro", 3)] == [1]
+    assert archive.search("???") == []
+    archive.close()
+
+# Exact tools
+assert parse_date("28 August 1921") == (1921, 8, 28)
+assert parse_date("April 8, 1904") == (1904, 4, 8)
+assert parse_date("1932") == (1932, 0, 0)
+assert parse_date("unknown") is None
+films = [{"label": "A", "value": "2003"}, {"label": "B", "value": "1932"}]
+assert compute("earliest", films) == "B"
+assert compute("latest", films) == "A"
+assert compute("difference", films) == "71"
+assert compute("same", [{"label": "x", "value": "Polish"}, {"label": "y", "value": "polish "}]) == "yes"
+lives = [{"label": "A", "value": "1900", "end": "1990"}, {"label": "B", "value": "1950", "end": "1960"}]
+assert compute("longest_span", lives) == "A"
+assert compute("none", [], "Faro") == "Faro"
+assert compute("earliest", films[:1], "fallback") == "fallback"
+
+assert clean_answer("Reasoning...\n**Answer:** Miquette Giraudy.") == "Miquette Giraudy"
+
+# Verification against the paragraphs
+paragraphs = [(0, "Ana was born in Porto.")]
+assert supported("Porto", paragraphs) and supported("yes", paragraphs)
+assert not supported("Port", paragraphs) and not supported("unknown", paragraphs)
+
+
+def fake(*replies):
+    queue = list(replies)
+    return lambda system, user, **kw: queue.pop(0)
+
+
+def search(query, k):
+    return [(7, "Ana was born in Porto.")]
+
+
+ctx = Context(fake("Lisbon", "Porto", "Porto"), search, [])
+assert verify("Where was Ana born?", ctx) == "porto" and ctx.retrieved == {7}
+
+ctx = Context(fake("SEARCH: Where was Ana born?", "Porto", "FINAL: Porto"), search, [])
+assert steps("Where was Ana born?", ctx) == "Porto"
+
+triples = {("film x", "director"): "Rui", ("rui", "date of birth"): "1950", ("film y", "director"): "Eva",
+           ("eva", "date of birth"): "1960"}
+reply = '{"entities": ["Film X", "Film Y"], "relations": ["director", "date of birth"], "operation": "latest"}'
+assert graph("Which film has the younger director?", Context(fake(reply), search, [], triples)) == "Film Y"
+
+# Metrics
+assert score("The Mask of Fu Manchu", ["Mask Of Fu Manchu"]) == (1, 1.0)
+assert score("Fu Manchu", ["The Mask of Fu Manchu"])[0] == 0
+assert score("Malgorzata", ["Małgorzata", "Malgorzata"])[0] == 1
+assert score("", ["x"]) == (0, 0.0)
+assert mcnemar_p(0, 0) == 1.0 and mcnemar_p(10, 0) < 0.01 and mcnemar_p(5, 5) == 1.0
+
+# Splits: fixed, and every prefix keeps the type proportions
+qs = [{"id": f"{i:03d}", "type": "a" if i % 4 else "b"} for i in range(400)]
+order = stratified_order(qs)
+assert order == stratified_order(list(reversed(qs)))
+assert sum(q["type"] == "b" for q in order[:100]) == 25
+
+print("test_reasoning_unit: OK")

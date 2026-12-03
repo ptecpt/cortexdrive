@@ -1,0 +1,309 @@
+"""Reasoning configurations for the small model (Scale Plan 11 Part C).
+
+Each configuration takes (question, Context) and returns the answer text.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Callable
+
+import ollama
+
+from cortex.compass import normalize_text
+
+MODEL = "qwen3.5:4b"
+OPTIONS = {"temperature": 0.0, "seed": 1, "presence_penalty": 1.5, "num_ctx": 8192}
+
+_GROUNDED = (
+    "Answer the question using only the paragraphs given. Reply with the answer only, "
+    "in as few words as possible, with no explanation. For yes/no questions reply yes or no. "
+    "If the paragraphs do not contain the answer, reply: unknown"
+)
+_CLOSED = (
+    "Answer the question from your own knowledge. Reply with the answer only, in as few words "
+    "as possible, with no explanation. For yes/no questions reply yes or no. If you do not know, reply: unknown"
+)
+_PLAN = (
+    "You solve a question step by step with a search engine over encyclopedia paragraphs. "
+    "You see the question and the notes (sub-questions already answered). Reply with exactly one line:\n"
+    "SEARCH: <one simple sub-question naming the entity you need to look up next>\n"
+    "or, only when the notes are enough:\n"
+    "FINAL: <answer in as few words as possible, or yes/no>\n"
+    "With no notes yet you must SEARCH. Never repeat a sub-question."
+)
+_OPERATIONS = ["none", "earliest", "latest", "longest_span", "shortest_span", "same", "difference", "sum"]
+_OPERATION_HELP = (
+    "operation: none (the answer is read directly); earliest / latest (which item has the earlier / later date, "
+    "e.g. 'older' person = earliest birth date); longest_span / shortest_span (who lived or lasted longer / shorter: "
+    "value = start date, end = end date); same (yes/no: do the items have the same value); difference; sum."
+)
+_TOOLS = (
+    "Extract from the paragraphs the values needed to answer the question. A program, not you, will compare "
+    "dates and do arithmetic. " + _OPERATION_HELP + "\n"
+    "For each thing being compared add one item: label = the name that would be the answer, value = its date, "
+    "number or attribute copied from the paragraphs. With operation none, put the final short answer in 'answer'."
+)
+_GRAPH = (
+    "Translate the question into a lookup in a knowledge graph. A program will follow the relations.\n"
+    "entities: the names written in the question where each lookup starts.\n"
+    "relations: the chain of relations to follow from every entity, in order (e.g. 'director of film X born when' "
+    "= director, date of birth).\n" + _OPERATION_HELP + "\n"
+    "For longest_span / shortest_span the relations end at the person and the program reads birth and death dates."
+)
+
+
+def _schema(properties: dict) -> dict:
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
+_TOOLS_SCHEMA = _schema(
+    {
+        "operation": {"type": "string", "enum": _OPERATIONS},
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"label": {"type": "string"}, "value": {"type": "string"}, "end": {"type": "string"}},
+                "required": ["label", "value"],
+            },
+        },
+        "answer": {"type": "string"},
+    }
+)
+
+
+class LLM:
+    """Ollama call that records tokens, time and length cut-offs."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.calls = 0
+        self.prompt_tokens = 0
+        self.max_prompt_tokens = 0
+        self.output_tokens = 0
+        self.truncated = False
+        self.seconds = 0.0
+
+    def __call__(
+        self, system: str, user: str, *, think: bool = False, num_predict: int = 200,
+        schema: dict | None = None, **options: float,
+    ) -> str:
+        t0 = time.perf_counter()
+        resp = ollama.chat(
+            model=MODEL,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            think=think,
+            format=schema,
+            options={**OPTIONS, "num_predict": num_predict, **options},
+        )
+        self.seconds += time.perf_counter() - t0
+        self.calls += 1
+        self.prompt_tokens += resp.prompt_eval_count or 0
+        self.max_prompt_tokens = max(self.max_prompt_tokens, resp.prompt_eval_count or 0)
+        self.output_tokens += resp.eval_count or 0
+        self.truncated |= resp.done_reason == "length"
+        return (resp.message.content or "").strip()
+
+
+@dataclass
+class Context:
+    llm: Callable[..., str]
+    search: Callable[[str, int], list[tuple[int, str]]]
+    gold: list[tuple[int, str]]
+    graph: dict[tuple[str, str], str] = field(default_factory=dict)
+    retrieved: set[int] = field(default_factory=set)
+
+    def find(self, query: str, k: int = 5) -> list[tuple[int, str]]:
+        hits = self.search(query, k)
+        self.retrieved.update(i for i, _ in hits)
+        return hits
+
+
+def clean_answer(text: str) -> str:
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    last = re.sub(r"^(final answer|answer|final)\s*:\s*", "", lines[-1].replace("*", ""), flags=re.I)
+    return last.strip().strip('"').rstrip(".")
+
+
+def _prompt(question: str, paragraphs: list[tuple[int, str]], notes: str = "") -> str:
+    block = "\n".join(f"[{n}] {text}" for n, (_, text) in enumerate(paragraphs, 1))
+    return f"Paragraphs:\n{block}\n{notes}\nQuestion: {question}"
+
+
+def _answer(ctx: Context, question: str, paragraphs: list[tuple[int, str]], **kw) -> str:
+    return clean_answer(ctx.llm(_GROUNDED, _prompt(question, paragraphs), **kw))
+
+
+def closed(question: str, ctx: Context) -> str:
+    return clean_answer(ctx.llm(_CLOSED, f"Question: {question}"))
+
+
+def base(question: str, ctx: Context) -> str:
+    return _answer(ctx, question, ctx.find(question))
+
+
+def base_k10(question: str, ctx: Context) -> str:
+    return _answer(ctx, question, ctx.find(question, 10))
+
+
+def think(question: str, ctx: Context) -> str:
+    return _answer(ctx, question, ctx.find(question), think=True, num_predict=4096)
+
+
+def oracle(question: str, ctx: Context) -> str:
+    ctx.retrieved.update(i for i, _ in ctx.gold)
+    return _answer(ctx, question, ctx.gold)
+
+
+def oracle_think(question: str, ctx: Context) -> str:
+    ctx.retrieved.update(i for i, _ in ctx.gold)
+    return _answer(ctx, question, ctx.gold, think=True, num_predict=4096)
+
+
+def steps(question: str, ctx: Context, max_hops: int = 4) -> str:
+    notes: list[str] = []
+    asked: set[str] = set()
+    seen: dict[int, str] = {}
+    for _ in range(max_hops):
+        noted = "\n".join(notes) or "(none)"
+        plan = ctx.llm(_PLAN, f"Question: {question}\nNotes:\n{noted}").strip()
+        if notes and plan.upper().startswith("FINAL:"):
+            return clean_answer(plan)
+        sub = plan[7:].strip() if plan.upper().startswith("SEARCH:") else question
+        if sub.lower() in asked:
+            break
+        asked.add(sub.lower())
+        hits = ctx.find(sub)
+        seen.update(hits[:2])
+        notes.append(f"- {sub} -> {_answer(ctx, sub, hits)}")
+    return clean_answer(ctx.llm(_GROUNDED, _prompt(question, list(seen.items()), "\nNotes:\n" + "\n".join(notes))))
+
+
+_MONTHS = {m: i for i, m in enumerate(
+    "january february march april may june july august september october november december".split(), 1)}
+
+
+def parse_date(text: str) -> tuple[int, int, int] | None:
+    """(year, month, day) from '28 August 1921', 'August 28, 1921', '1921-08-28' or '1921'."""
+    t = text.lower()
+    iso = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", t)
+    if iso:
+        return int(iso[1]), int(iso[2]), int(iso[3])
+    year = re.search(r"\b(1\d{3}|20\d{2})\b", t) or re.search(r"\b(\d{3,4})\b", t)
+    if not year:
+        return None
+    month = next((n for name, n in _MONTHS.items() if re.search(rf"\b{name}\b", t)), 0)
+    day = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\b", t)
+    sign = -1 if re.search(r"\bbc\b|\bbce\b", t) else 1
+    return sign * int(year[1]), month, int(day[1]) if day and month else 0
+
+
+def _number(text: str) -> float | None:
+    found = re.search(r"-?\d+(?:\.\d+)?", text.replace(",", ""))
+    return float(found[0]) if found else None
+
+
+def compute(operation: str, items: list[dict], answer: str = "") -> str:
+    """The exact part: compare dates or do arithmetic on the values the model extracted."""
+    values = [str(i.get("value", "")) for i in items]
+    if operation == "same" and len(values) >= 2:
+        return "yes" if len({normalize_text(v).strip() for v in values}) == 1 else "no"
+    if operation in ("earliest", "latest"):
+        dated = [(d, i["label"]) for i in items if (d := parse_date(str(i.get("value", ""))))]
+        if len(dated) >= 2:
+            return (min if operation == "earliest" else max)(dated)[1]
+    if operation in ("longest_span", "shortest_span"):
+        spans = []
+        for i in items:
+            start, end = parse_date(str(i.get("value", ""))), parse_date(str(i.get("end", "")))
+            if start and end:
+                years = (end[0] - start[0]) + (end[1] - start[1]) / 12 + (end[2] - start[2]) / 365
+                spans.append((years, i["label"]))
+        if len(spans) >= 2:
+            return (max if operation == "longest_span" else min)(spans)[1]
+    if operation in ("difference", "sum"):
+        numbers = [n for v in values if (n := _number(v)) is not None]
+        if len(numbers) >= 2:
+            result = abs(numbers[0] - numbers[1]) if operation == "difference" else sum(numbers)
+            return f"{result:g}"
+    return answer or (values[-1] if values else "unknown")
+
+
+def _json(text: str) -> dict:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def tools(question: str, ctx: Context) -> str:
+    data = _json(ctx.llm(_TOOLS, _prompt(question, ctx.find(question)), schema=_TOOLS_SCHEMA, num_predict=400))
+    items = [i for i in data.get("items") or [] if isinstance(i, dict) and "label" in i]
+    return clean_answer(compute(data.get("operation", "none"), items, str(data.get("answer", ""))))
+
+
+def entity_key(name: str) -> str:
+    return " ".join(re.sub(r"\([^)]*\)", " ", normalize_text(name)).split())
+
+
+def graph(question: str, ctx: Context) -> str:
+    """Relation traversal by code over annotated triples (2Wiki only; an optimistic upper bound)."""
+    relations = sorted({rel for _, rel in ctx.graph})
+    schema = _schema(
+        {
+            "entities": {"type": "array", "items": {"type": "string"}},
+            "relations": {"type": "array", "items": {"type": "string", "enum": relations}},
+            "operation": {"type": "string", "enum": _OPERATIONS},
+        }
+    )
+    data = _json(ctx.llm(_GRAPH, f"Question: {question}", schema=schema, num_predict=400))
+    operation = data.get("operation", "none")
+    items = []
+    for name in data.get("entities") or []:
+        node = str(name)
+        for rel in data.get("relations") or []:
+            node = ctx.graph.get((entity_key(node), rel), "")
+        if not node:
+            continue
+        if operation.endswith("_span"):
+            born = ctx.graph.get((entity_key(node), "date of birth"), "")
+            died = ctx.graph.get((entity_key(node), "date of death"), "")
+            items.append({"label": str(name), "value": born, "end": died})
+        else:
+            items.append({"label": str(name), "value": node})
+    if operation == "none":
+        return items[0]["value"] if items else "unknown"
+    return compute(operation, items, "unknown")
+
+
+def supported(answer: str, paragraphs: list[tuple[int, str]]) -> bool:
+    """Code check: the answer must be written in the paragraphs (yes/no cannot be checked this way)."""
+    needle = normalize_text(answer).strip()
+    if needle in ("yes", "no"):
+        return True
+    if not needle or needle == "unknown":
+        return False
+    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", normalize_text(" ".join(t for _, t in paragraphs))) is not None
+
+
+def verify(question: str, ctx: Context, attempts: int = 3) -> str:
+    paragraphs = ctx.find(question)
+    answers = [_answer(ctx, question, paragraphs, temperature=0.7, seed=s) for s in range(1, attempts + 1)]
+    votes = Counter(a.lower() for a in answers if supported(a, paragraphs))
+    return votes.most_common(1)[0][0] if votes else "unknown"
+
+
+CONFIGS: dict[str, Callable[[str, Context], str]] = {
+    f.__name__: f
+    for f in (base, closed, oracle, oracle_think, base_k10, think, steps, tools, graph, verify)
+}

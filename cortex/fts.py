@@ -1,0 +1,59 @@
+"""SQLite FTS5 (BM25) archive."""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+from pathlib import Path
+
+from cortex.compass import STOPWORDS, normalize_text
+
+# Unicode words: the compass tokenizer is ASCII-only and would split names like "Małgorzata".
+_WORD_RE = re.compile(r"\w+(?:[._-]\w+)*")
+
+
+class FtsArchive:
+    def __init__(self, path: str | Path, max_df: int | None = None) -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.con = sqlite3.connect(str(path))
+        self.max_df = max_df
+        self._df: dict[str, int] | None = None
+
+    def build(self, texts: list[str]) -> None:
+        """Replace the archive; each text gets its list position as ID."""
+        with self.con:
+            self.con.execute("DROP TABLE IF EXISTS facts_fts")
+            self.con.execute(
+                "CREATE VIRTUAL TABLE facts_fts USING fts5(text, tokenize='unicode61 remove_diacritics 2')"
+            )
+            self.con.executemany("INSERT INTO facts_fts(rowid, text) VALUES (?, ?)", enumerate(texts))
+        self._df = None
+
+    def count(self) -> int:
+        try:
+            return self.con.execute("SELECT count(*) FROM facts_fts").fetchone()[0]
+        except sqlite3.OperationalError:
+            return 0
+
+    def _doc_freq(self) -> dict[str, int]:
+        if self._df is None:
+            self.con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.vocab USING fts5vocab(main, facts_fts, row)")
+            self._df = dict(self.con.execute("SELECT term, doc FROM temp.vocab"))
+        return self._df
+
+    def search(self, query: str, k: int = 5) -> list[tuple[int, str]]:
+        """BM25 over an OR of the query words, skipping words found in more than `max_df` texts."""
+        words = _WORD_RE.findall(query.lower())
+        words = list(dict.fromkeys([w for w in words if w not in STOPWORDS and len(w) > 1] or words))
+        if self.max_df is not None:
+            df = self._doc_freq()
+            words = [w for w in words if df.get(normalize_text(w), 0) <= self.max_df] or words
+        if not words:
+            return []
+        return self.con.execute(
+            "SELECT rowid, text FROM facts_fts WHERE facts_fts MATCH ? ORDER BY bm25(facts_fts) LIMIT ?",
+            (" OR ".join(f'"{w}"' for w in words), k),
+        ).fetchall()
+
+    def close(self) -> None:
+        self.con.close()
