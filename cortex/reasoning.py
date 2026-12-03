@@ -94,7 +94,8 @@ _TOOLS_SCHEMA = _schema(
 class LLM:
     """Ollama call that records tokens, time, length cut-offs, exhausted thinking budgets and raw outputs."""
 
-    def __init__(self) -> None:
+    def __init__(self, model: str = MODEL) -> None:
+        self.model = model
         self.reset()
 
     def reset(self) -> None:
@@ -113,7 +114,7 @@ class LLM:
     ) -> str:
         t0 = time.perf_counter()
         resp = ollama.chat(
-            model=MODEL,
+            model=self.model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             think=think,
             format=schema,
@@ -315,17 +316,22 @@ def _extract(question: str, ctx: Context, paragraphs: list[tuple[int, str]]) -> 
     return direction(question, data.get("operation", "none")), items, str(data.get("answer", ""))
 
 
+def _compute_or_answer(question: str, ctx: Context, paragraphs: list[tuple[int, str]]) -> str:
+    """Code comparison when the extracted values suffice, else a direct answer over the same paragraphs."""
+    operation, items, _ = _extract(question, ctx, paragraphs)
+    computed = exact(operation, items)
+    return clean_answer(computed) if computed else _answer(ctx, question, paragraphs)
+
+
 def tools(question: str, ctx: Context) -> str:
-    return clean_answer(compute(*_extract(question, ctx, ctx.find(question))))
+    return _compute_or_answer(question, ctx, ctx.find(question))
 
 
 def combined(question: str, ctx: Context) -> str:
     """Multi-hop only to search; then a clean context, code comparison if it applies, else a direct answer."""
     paragraphs = list(_hops(question, ctx, keep=5)[2].items())  # everything the searches returned
     ctx.retrieved = {i for i, _ in paragraphs}  # recall counts only what the synthesis sees
-    operation, items, _ = _extract(question, ctx, paragraphs)
-    computed = exact(operation, items)
-    return clean_answer(computed) if computed else _answer(ctx, question, paragraphs)
+    return _compute_or_answer(question, ctx, paragraphs)
 
 
 def entity_key(name: str) -> str:

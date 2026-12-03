@@ -9,6 +9,7 @@ import ollama
 from cortex.fts import FtsArchive
 from cortex.reasoning import LLM, Context, add_initial_aliases, clean_answer, combined, compute, direction, exact, graph, parse_date, steps, supported, verify
 from eval_reasoning import abstained, all_found, versus, mcnemar_p, score, stratified_order
+from cortex.reasoning import tools
 
 # FTS5 archive: accented names stay whole, frequent words are skipped
 with tempfile.TemporaryDirectory() as tmp:
@@ -84,6 +85,12 @@ assert combined("Who is younger, Ana or Rui?", ctx) == "Rui" and ctx.retrieved =
 nothing = '{"operation": "none", "items": [], "answer": ""}'
 ctx = Context(fake("SEARCH: Where was Ana born?", "Porto", "FINAL: x", nothing, "Porto"), search, [])
 assert combined("Where was Ana born?", ctx) == "Porto"
+
+# tools: with nothing computable it answers directly, never with the last extracted value (a director)
+directors = ('{"operation": "earliest", "items": [{"label": "Film A", "value": "George Sherman"},'
+             ' {"label": "Film B", "value": "B. S. Ranga"}], "answer": ""}')
+ctx = Context(fake(directors, "Film A"), search, [])
+assert tools("Which film has the director who was born first, Film A or Film B?", ctx) == "Film A"
 
 # Report: reasoning compared only where every searching configuration found everything
 rows = {"base": {"a": {"id": "a", "recall": 1, "em": 0}, "b": {"id": "b", "recall": 0.5, "em": 0}},
