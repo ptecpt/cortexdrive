@@ -18,8 +18,10 @@ from cortex.compass import normalize_text
 
 MODEL = "qwen3.5:4b"
 OPTIONS = {"temperature": 0.0, "seed": 1, "presence_penalty": 1.5, "num_ctx": 8192}
-# Greedy decoding makes thinking loop until cut off, so it uses the model's own sampler
+# Thinking uses the model's own sampler
 THINK_SAMPLING = {"temperature": 1.0, "top_k": 20, "top_p": 0.95}
+# The model keeps second-guessing itself: past this many tokens it is made to answer
+THINK_BUDGET = 1500
 
 _GROUNDED = (
     "Answer the question using only the paragraphs given. Reply with the answer only, "
@@ -47,8 +49,10 @@ _OPERATION_HELP = (
 _TOOLS = (
     "Extract from the paragraphs the values needed to answer the question. A program, not you, will compare "
     "dates and do arithmetic. " + _OPERATION_HELP + "\n"
-    "For each thing being compared add one item: label = the name that would be the answer, value = its date, "
-    "number or attribute copied from the paragraphs. With operation none, put the final short answer in 'answer'."
+    "For each option the question compares add one item. label = the option's name as written in the question; "
+    "value = the fact being compared, copied from the paragraphs. Example: for 'Which film has the director born "
+    "later, X or Y?' the labels are the film titles X and Y (never the directors) and each value is that film's "
+    "director's date of birth. With operation none, put the final short answer in 'answer'."
 )
 _GRAPH = (
     "Translate the question into a lookup in a knowledge graph. A program will follow the relations.\n"
@@ -80,7 +84,7 @@ _TOOLS_SCHEMA = _schema(
 
 
 class LLM:
-    """Ollama call that records tokens, time and length cut-offs."""
+    """Ollama call that records tokens, time, length cut-offs and exhausted thinking budgets."""
 
     def __init__(self) -> None:
         self.reset()
@@ -91,6 +95,7 @@ class LLM:
         self.max_prompt_tokens = 0
         self.output_tokens = 0
         self.truncated = False
+        self.budget_hits = 0
         self.seconds = 0.0
 
     def __call__(
@@ -110,6 +115,11 @@ class LLM:
         self.prompt_tokens += resp.prompt_eval_count or 0
         self.max_prompt_tokens = max(self.max_prompt_tokens, resp.prompt_eval_count or 0)
         self.output_tokens += resp.eval_count or 0
+        if think and resp.done_reason == "length":
+            self.budget_hits += 1
+            notes = resp.message.thinking or ""
+            return self(system, f"{user}\n\nYour reasoning so far:\n{notes}\n\n"
+                                "The time to think is over. Reply with the answer only.")
         self.truncated |= resp.done_reason == "length"
         return (resp.message.content or "").strip()
 
@@ -158,7 +168,7 @@ def base_k10(question: str, ctx: Context) -> str:
 
 
 def think(question: str, ctx: Context) -> str:
-    return _answer(ctx, question, ctx.find(question), think=True, num_predict=4096)
+    return _answer(ctx, question, ctx.find(question), think=True, num_predict=THINK_BUDGET)
 
 
 def oracle(question: str, ctx: Context) -> str:
@@ -168,7 +178,7 @@ def oracle(question: str, ctx: Context) -> str:
 
 def oracle_think(question: str, ctx: Context) -> str:
     ctx.retrieved.update(i for i, _ in ctx.gold)
-    return _answer(ctx, question, ctx.gold, think=True, num_predict=4096)
+    return _answer(ctx, question, ctx.gold, think=True, num_predict=THINK_BUDGET)
 
 
 def steps(question: str, ctx: Context, max_hops: int = 4) -> str:

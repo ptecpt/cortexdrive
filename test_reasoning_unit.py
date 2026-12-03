@@ -2,9 +2,12 @@
 
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
+
+import ollama
 
 from cortex.fts import FtsArchive
-from cortex.reasoning import Context, add_initial_aliases, clean_answer, compute, graph, parse_date, steps, supported, verify
+from cortex.reasoning import LLM, Context, add_initial_aliases, clean_answer, compute, graph, parse_date, steps, supported, verify
 from eval_reasoning import mcnemar_p, score, stratified_order
 
 # FTS5 archive: accented names stay whole, frequent words are skipped
@@ -64,6 +67,24 @@ assert graph("Which film has the younger director?", Context(fake(reply), search
 aliased = {("roberto f. civita", "father"): "Victor"}
 add_initial_aliases(aliased)
 assert aliased[("roberto civita", "father")] == "Victor"
+
+# A thinking call that runs out of budget is made to answer from its unfinished reasoning
+sent = []
+
+
+def chat(model, messages, think, format, options):
+    sent.append((think, messages[1]["content"]))
+    message = SimpleNamespace(content="" if think else "Porto", thinking="Ana... wait" if think else None)
+    return SimpleNamespace(message=message, done_reason="length" if think else "stop",
+                           prompt_eval_count=10, eval_count=5)
+
+
+real_chat, ollama.chat = ollama.chat, chat
+llm = LLM()
+assert llm("s", "q", think=True, num_predict=5) == "Porto"
+assert llm.budget_hits == 1 and llm.calls == 2 and llm.output_tokens == 10 and not llm.truncated
+assert sent[1][0] is False and "Ana... wait" in sent[1][1]
+ollama.chat = real_chat
 
 # Metrics
 assert score("The Mask of Fu Manchu", ["Mask Of Fu Manchu"]) == (1, 1.0)

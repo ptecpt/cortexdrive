@@ -179,7 +179,7 @@ def run(name: str, split: str, configs: list[str], limit: int | None) -> None:
             row = {"config": config, "id": q["id"], "type": q["type"], "version": version, "max_df": MAX_DF[name],
                    "answer": answer, "gold": q["answers"], "em": em, "f1": f1, "recall": recall, "seconds": seconds,
                    "calls": llm.calls, "prompt_tokens": llm.prompt_tokens, "max_prompt_tokens": llm.max_prompt_tokens,
-                   "output_tokens": llm.output_tokens, "truncated": llm.truncated}
+                   "output_tokens": llm.output_tokens, "truncated": llm.truncated, "budget_hits": llm.budget_hits}
             with results_path(name, split).open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
             # Rest the GPU: the PC shut down during a long run. Outside the timed section.
@@ -196,7 +196,7 @@ def report(name: str, split: str) -> None:
     table = Table(title=f"{name} / {split}", padding=0)
     # "EM % found" keeps only questions with every gold paragraph retrieved: reasoning apart from search
     for col in ("config", "n", "EM %", "F1 %", "recall %", "EM % found (n)", "unknown", "median s", "p95 s",
-                "out tok", "cut", "vs base +/-", "p"):
+                "out tok", "cut", "budget", "vs base +/-", "p"):
         table.add_column(col)
     base = {qid: r for (config, qid), r in rows.items() if config == "base"}
     for config in reasoning.CONFIGS:
@@ -221,6 +221,7 @@ def report(name: str, split: str) -> None:
             f"{secs[math.ceil(0.95 * n) - 1]:.1f}",
             f"{statistics.mean(r['output_tokens'] for r in mine):.0f}",
             str(sum(r["truncated"] for r in mine)),
+            str(sum(r.get("budget_hits", 0) > 0 for r in mine)),
             "-" if config == "base" else f"+{wins}/-{losses}",
             "-" if config == "base" else f"{mcnemar_p(wins, losses):.3f}",
         )

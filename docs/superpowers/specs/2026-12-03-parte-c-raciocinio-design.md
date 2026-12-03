@@ -41,16 +41,19 @@ No fim: a combinação das técnicas que ganharem na afinação.
 
 ## Parâmetros fixos
 
-`temperature 0`, `seed 1`, `presence_penalty 1.5` (o do modelo), `num_ctx 8192`; `num_predict` 200 sem pensamento, 4096 com pensamento. A resposta pedida é curta, para poder ser comparada.
+`temperature 0`, `seed 1`, `presence_penalty 1.5` (o do modelo), `num_ctx 8192`; `num_predict` 200 sem pensamento, 1500 com pensamento (400 nas respostas em JSON). A resposta pedida é curta, para poder ser comparada.
 
 ### Alterações feitas na afinação (antes das perguntas guardadas)
 
 Depois da primeira medição em 20 perguntas de afinação:
 
-- **Pensamento com a amostragem do modelo** (`temperature 1`, `top_k 20`, `top_p 0.95`, semente 1): com `temperature 0` o `oracle_think` ficou cortado em 7 de 10 perguntas do MuSiQue.
+- **Pensamento com a amostragem do modelo** (`temperature 1`, `top_k 20`, `top_p 0.95`, semente 1): recomendada para o modo de pensamento. Não resolveu os cortes (ver abaixo).
 - **Sem a saída "unknown"** nos pedidos: todas as perguntas têm resposta, e o modelo desistia mesmo com os parágrafos certos. A verificação fica a cargo do `verify`.
 - **`graph`:** os nomes também se encontram sem iniciais ("Roberto F. Civita").
 - **Relatório:** coluna de acertos só nas perguntas em que a pesquisa encontrou todos os parágrafos certos.
+- **Orçamento de pensamento: 1500 tokens** (em vez de 4096). O `think` foi cortado em 13 de 20 perguntas; três inspecionadas não estavam em ciclo (1 a 3% de sequências repetidas), apenas hesitavam sem parar. Quando o orçamento acaba, uma segunda chamada sem pensamento recebe o raciocínio feito e responde. A coluna `budget` conta essas perguntas.
+- **`tools`:** o pedido explica que a etiqueta é a opção comparada (o filme, não o realizador).
+- **Pausa de 1 s entre perguntas:** o PC desligou-se durante uma corrida longa.
 
 ## Medidas
 
