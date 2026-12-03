@@ -6,10 +6,11 @@ import re
 import sqlite3
 from pathlib import Path
 
-from cortex.compass import STOPWORDS, normalize_text
+from cortex.text import STOPWORDS, normalize_text
 
 # Unicode words: the compass tokenizer is ASCII-only and would split names like "Małgorzata".
 _WORD_RE = re.compile(r"\w+(?:[._-]\w+)*")
+_CREATE = "CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts USING fts5(text, tokenize='unicode61 remove_diacritics 2')"
 
 
 class FtsArchive:
@@ -22,12 +23,20 @@ class FtsArchive:
     def build(self, texts: list[str]) -> None:
         """Replace the archive; each text gets its list position as ID."""
         with self.con:
+            self.con.execute("BEGIN")  # sqlite3 does not open one for DROP: a failed build must keep the old data
             self.con.execute("DROP TABLE IF EXISTS facts_fts")
-            self.con.execute(
-                "CREATE VIRTUAL TABLE facts_fts USING fts5(text, tokenize='unicode61 remove_diacritics 2')"
-            )
+            self.con.execute(_CREATE)
             self.con.executemany("INSERT INTO facts_fts(rowid, text) VALUES (?, ?)", enumerate(texts))
         self._df = None
+
+    def add(self, text: str) -> int:
+        """Append one text, searchable at once. Returns its ID."""
+        with self.con:
+            self.con.execute(_CREATE)
+            rowid = self.con.execute("SELECT coalesce(max(rowid) + 1, 0) FROM facts_fts").fetchone()[0]
+            self.con.execute("INSERT INTO facts_fts(rowid, text) VALUES (?, ?)", (rowid, text))
+        self._df = None
+        return rowid
 
     def count(self) -> int:
         try:

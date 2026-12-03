@@ -14,7 +14,7 @@ from typing import Callable
 
 import ollama
 
-from cortex.compass import normalize_text
+from cortex.text import normalize_text
 
 MODEL = "qwen3.5:4b"
 OPTIONS = {"temperature": 0.0, "seed": 1, "presence_penalty": 1.5, "num_ctx": 8192}

@@ -26,7 +26,7 @@ from rich.console import Console
 from rich.table import Table
 
 from cortex import reasoning
-from cortex.compass import normalize_text
+from cortex.text import normalize_text
 from cortex.fts import FtsArchive
 
 ROOT = Path(__file__).resolve().parent
