@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 from cortex.fts import FtsArchive
-from cortex.reasoning import Context, clean_answer, compute, graph, parse_date, steps, supported, verify
+from cortex.reasoning import Context, add_initial_aliases, clean_answer, compute, graph, parse_date, steps, supported, verify
 from eval_reasoning import mcnemar_p, score, stratified_order
 
 # FTS5 archive: accented names stay whole, frequent words are skipped
@@ -60,6 +60,10 @@ triples = {("film x", "director"): "Rui", ("rui", "date of birth"): "1950", ("fi
            ("eva", "date of birth"): "1960"}
 reply = '{"entities": ["Film X", "Film Y"], "relations": ["director", "date of birth"], "operation": "latest"}'
 assert graph("Which film has the younger director?", Context(fake(reply), search, [], triples)) == "Film Y"
+
+aliased = {("roberto f. civita", "father"): "Victor"}
+add_initial_aliases(aliased)
+assert aliased[("roberto civita", "father")] == "Victor"
 
 # Metrics
 assert score("The Mask of Fu Manchu", ["Mask Of Fu Manchu"]) == (1, 1.0)

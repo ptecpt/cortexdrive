@@ -43,6 +43,15 @@ No fim: a combinação das técnicas que ganharem na afinação.
 
 `temperature 0`, `seed 1`, `presence_penalty 1.5` (o do modelo), `num_ctx 8192`; `num_predict` 200 sem pensamento, 4096 com pensamento. A resposta pedida é curta, para poder ser comparada.
 
+### Alterações feitas na afinação (antes das perguntas guardadas)
+
+Depois da primeira medição em 20 perguntas de afinação:
+
+- **Pensamento com a amostragem do modelo** (`temperature 1`, `top_k 20`, `top_p 0.95`, semente 1): com `temperature 0` o `oracle_think` ficou cortado em 7 de 10 perguntas do MuSiQue.
+- **Sem a saída "unknown"** nos pedidos: todas as perguntas têm resposta, e o modelo desistia mesmo com os parágrafos certos. A verificação fica a cargo do `verify`.
+- **`graph`:** os nomes também se encontram sem iniciais ("Roberto F. Civita").
+- **Relatório:** coluna de acertos só nas perguntas em que a pesquisa encontrou todos os parágrafos certos.
+
 ## Medidas
 
 - Certo exato (EM) e F1 por palavras, com as respostas alternativas aceites.

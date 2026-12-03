@@ -18,15 +18,17 @@ from cortex.compass import normalize_text
 
 MODEL = "qwen3.5:4b"
 OPTIONS = {"temperature": 0.0, "seed": 1, "presence_penalty": 1.5, "num_ctx": 8192}
+# Greedy decoding makes thinking loop until cut off, so it uses the model's own sampler
+THINK_SAMPLING = {"temperature": 1.0, "top_k": 20, "top_p": 0.95}
 
 _GROUNDED = (
     "Answer the question using only the paragraphs given. Reply with the answer only, "
     "in as few words as possible, with no explanation. For yes/no questions reply yes or no. "
-    "If the paragraphs do not contain the answer, reply: unknown"
+    "Always give your best answer."
 )
 _CLOSED = (
     "Answer the question from your own knowledge. Reply with the answer only, in as few words "
-    "as possible, with no explanation. For yes/no questions reply yes or no. If you do not know, reply: unknown"
+    "as possible, with no explanation. For yes/no questions reply yes or no. Always give your best guess."
 )
 _PLAN = (
     "You solve a question step by step with a search engine over encyclopedia paragraphs. "
@@ -101,7 +103,7 @@ class LLM:
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             think=think,
             format=schema,
-            options={**OPTIONS, "num_predict": num_predict, **options},
+            options={**OPTIONS, **(THINK_SAMPLING if think else {}), "num_predict": num_predict, **options},
         )
         self.seconds += time.perf_counter() - t0
         self.calls += 1
@@ -254,6 +256,13 @@ def tools(question: str, ctx: Context) -> str:
 
 def entity_key(name: str) -> str:
     return " ".join(re.sub(r"\([^)]*\)", " ", normalize_text(name)).split())
+
+
+def add_initial_aliases(graph: dict[tuple[str, str], str]) -> None:
+    """Also find "Roberto F. Civita" as "Roberto Civita"; exact names keep priority."""
+    for (subject, relation), value in list(graph.items()):
+        short = " ".join(w for w in subject.split() if not (len(w) == 2 and w.endswith(".")))
+        graph.setdefault((short, relation), value)
 
 
 def graph(question: str, ctx: Context) -> str:

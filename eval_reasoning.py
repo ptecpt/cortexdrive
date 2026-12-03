@@ -80,6 +80,7 @@ def load(name: str) -> tuple[list[str], list[dict], dict[tuple[str, str], str]]:
             for subject, relation, value in json.loads(row["evidences"]):
                 # shortcut: namesakes keep the first value seen; entity IDs would be needed to separate them
                 graph.setdefault((reasoning.entity_key(subject), relation), value)
+        reasoning.add_initial_aliases(graph)
     return list(corpus), questions, graph
 
 
@@ -190,8 +191,10 @@ def report(name: str, split: str) -> None:
     if not rows:
         console.print(f"{name}/{split}: no results for the current code")
         return
-    table = Table(title=f"{name} / {split}")
-    for col in ("config", "n", "EM %", "F1 %", "recall %", "median s", "p95 s", "out tok", "cut", "vs base +/-", "p"):
+    table = Table(title=f"{name} / {split}", padding=0)
+    # "EM % found" keeps only questions with every gold paragraph retrieved: reasoning apart from search
+    for col in ("config", "n", "EM %", "F1 %", "recall %", "EM % found (n)", "unknown", "median s", "p95 s",
+                "out tok", "cut", "vs base +/-", "p"):
         table.add_column(col)
     base = {qid: r for (config, qid), r in rows.items() if config == "base"}
     for config in reasoning.CONFIGS:
@@ -201,6 +204,7 @@ def report(name: str, split: str) -> None:
         n = len(mine)
         secs = sorted(r["seconds"] for r in mine)
         recalls = [r["recall"] for r in mine if r["recall"] is not None]
+        found = [r["em"] for r in mine if r["recall"] == 1]
         pairs = [(r["em"], base[r["id"]]["em"]) for r in mine if r["id"] in base]
         wins = sum(a > b for a, b in pairs)
         losses = sum(a < b for a, b in pairs)
@@ -209,6 +213,8 @@ def report(name: str, split: str) -> None:
             f"{100 * sum(r['em'] for r in mine) / n:.1f}",
             f"{100 * sum(r['f1'] for r in mine) / n:.1f}",
             f"{100 * statistics.mean(recalls):.1f}" if recalls else "-",
+            f"{100 * statistics.mean(found):.1f} ({len(found)})" if found else "-",
+            str(sum(r["answer"].lower().startswith("unknown") for r in mine)),
             f"{statistics.median(secs):.1f}",
             f"{secs[math.ceil(0.95 * n) - 1]:.1f}",
             f"{statistics.mean(r['output_tokens'] for r in mine):.0f}",
