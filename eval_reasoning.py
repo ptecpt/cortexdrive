@@ -34,7 +34,7 @@ DATA = ROOT / "data"
 RESULTS = DATA / "results"
 SPLIT_SEED = 20261203
 COOLDOWN_S = 180  # rest the GPU between configuration blocks
-SPLITS = {"tune": (0, 100), "test": (100, 400)}
+SPLITS = {"tune": (0, 100), "test": (100, 400), "fresh": (400, 700)}
 FILES = {
     "musique": (DATA / "musique" / "musique_ans_v1.0_dev.jsonl",
                 "15fa63794d18a94ce12411aca6e2327e65b6e83b0b1490efab3f1962e48abf3b"),

@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 sys.path.insert(0, ".")
 import eval_reasoning as e
 
-version = e.code_version()
+version = "4a3d890a53"  # code at commit ea24f62
 print("version", version)
 total = 0.0
 for name in ("musique", "2wiki"):
