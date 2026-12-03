@@ -124,6 +124,8 @@ class CortexStorage:
         dim: int = 256,
         bits_per_axis: int = 7,
         seed: int = 20261203,
+        use_anchors: bool = True,
+        use_morton_3d: bool = True,
     ) -> dict[str, float | int]:
         """Encode, 2-level Morton-sort, and pack all atomic facts onto the HDD."""
         t0 = time.perf_counter()
@@ -149,11 +151,16 @@ class CortexStorage:
             if len(text_bytes) > 65535:
                 text_bytes = text_bytes[:65535]
 
-            target_cells: list[int] = [compass.vector_to_cell(vec)]
-            for anchor in compass.top_anchor_tokens(text, k=3):
-                a_cell = compass.vector_to_cell(compass.encode_vector(anchor))
-                if a_cell not in target_cells:
-                    target_cells.append(a_cell)
+            target_cells: list[int] = []
+            if use_morton_3d:
+                target_cells.append(compass.vector_to_cell(vec))
+            if use_anchors:
+                for anchor in compass.top_anchor_tokens(text, k=3):
+                    a_cell = compass.vector_to_cell(compass.encode_vector(anchor))
+                    if a_cell not in target_cells:
+                        target_cells.append(a_cell)
+            if not target_cells:
+                target_cells.append(compass.vector_to_cell(vec))
 
             rec = (fact_id, sig, q_vec, text_bytes)
             for cid in target_cells:
@@ -356,8 +363,10 @@ class CortexStorage:
         raw_wal = self.wal_path.read_bytes() if self.wal_path.exists() else b""
 
         # Parse WAL records and group by 21-bit Morton (macro_id, micro_id)
-        # Value tuple: (simhash64, anchor_set, packed_rec_bytes)
-        hippo_macro_buckets: dict[int, dict[int, list[tuple[int, set[str], bytes]]]] = {}
+        # Value tuple: (simhash64, unit_vec, anchors_list, content_tokens, packed_rec_bytes)
+        hippo_macro_buckets: dict[
+            int, dict[int, list[tuple[int, np.ndarray, list[str], set[str], bytes]]]
+        ] = {}
         pos = 0
         raw_len = len(raw_wal)
         new_facts_count = 0
@@ -377,7 +386,7 @@ class CortexStorage:
             unit_vec = np.frombuffer(q_vec_bytes, dtype=np.int8).astype(np.float32) / 127.0
 
             anchors = self.compass.top_anchor_tokens(text, k=3)
-            anchor_set = set(anchors)
+            tokens = _content_tokens(text)
             target_cells: list[int] = [self.compass.vector_to_cell(unit_vec)]
             for anchor in anchors:
                 a_cell = self.compass.vector_to_cell(self.compass.encode_vector(anchor))
@@ -385,7 +394,7 @@ class CortexStorage:
                     target_cells.append(a_cell)
 
             packed_rec = struct.pack(_REC_HDR_FMT, next_fid, sig, text_len) + q_vec_bytes + text_bytes
-            item = (sig, anchor_set, packed_rec)
+            item = (sig, unit_vec, anchors, tokens, packed_rec)
             for cid in target_cells:
                 macro_id = cid >> self.micro_bits
                 micro_id = cid & self.micro_mask
@@ -413,17 +422,33 @@ class CortexStorage:
                     p = s_idx
                     while p < e_idx:
                         old_fid, old_sig, tlen = struct.unpack_from(_REC_HDR_FMT, old_buf, p)
-                        rec_end = p + _REC_HDR_SIZE + dim + tlen
-                        old_text = old_buf[p + _REC_HDR_SIZE + dim : rec_end].decode(
-                            "utf-8", errors="replace"
-                        )
-                        old_anchors = set(self.compass.top_anchor_tokens(old_text, k=3))
-                        if any(
-                            (old_sig ^ new_sig).bit_count() <= 25
-                            and bool(old_anchors & new_anchors)
-                            for new_sig, new_anchors, _ in extra_items
-                        ):
-                            superseded_ids.add(old_fid)
+                        vec_start = p + _REC_HDR_SIZE
+                        text_start = vec_start + dim
+                        rec_end = text_start + tlen
+                        hamming_hits = [
+                            item for item in extra_items if (old_sig ^ item[0]).bit_count() <= 24
+                        ]
+                        if hamming_hits:
+                            old_vec = (
+                                np.frombuffer(old_buf, dtype=np.int8, count=dim, offset=vec_start).astype(
+                                    np.float32
+                                )
+                                / 127.0
+                            )
+                            old_text = old_buf[text_start:rec_end].decode("utf-8", errors="replace")
+                            old_anchors = self.compass.top_anchor_tokens(old_text, k=3)
+                            old_tokens = _content_tokens(old_text)
+                            if old_anchors:
+                                for _nsig, new_vec, new_anchors, new_tokens, _ in hamming_hits:
+                                    if not new_anchors or old_anchors[0] != new_anchors[0]:
+                                        continue
+                                    if float(old_vec @ new_vec) < 0.50:
+                                        continue
+                                    union_len = len(old_tokens | new_tokens)
+                                    jaccard = (len(old_tokens & new_tokens) / union_len) if union_len else 0.0
+                                    if jaccard >= 0.30:
+                                        superseded_ids.add(old_fid)
+                                        break
                         p = rec_end
 
         # Close open read handle before atomic replace on Windows
@@ -507,7 +532,7 @@ class CortexStorage:
 
                     if extra_items:
                         kept_or_added_cnt += len(extra_items)
-                        for _sig, _anchors, rec_bytes in extra_items:
+                        for _sig, _vec, _anchors, _tokens, rec_bytes in extra_items:
                             merged_chunks.append(rec_bytes)
                             cursor += len(rec_bytes)
 
@@ -702,6 +727,8 @@ class CortexStorage:
         max_probes: int = 7,
         early_stop_score: float = 0.52,
         inhibited_cells: set[int] | None = None,
+        use_anchors: bool = True,
+        use_morton_3d: bool = True,
     ) -> RetrievalTrace:
         """Locate and retrieve top-k atomic facts using 2-level Math Compass + HDD seek."""
         if self.compass is None or self.macros is None or self._bin_file is None:
@@ -714,15 +741,17 @@ class CortexStorage:
         q_tokens = _content_tokens(query_text)
 
         candidate_cells: list[int] = []
-        for anchor in self.compass.top_anchor_tokens(query_text, k=3):
-            a_cell = self.compass.vector_to_cell(self.compass.encode_vector(anchor))
-            if a_cell not in candidate_cells:
-                candidate_cells.append(a_cell)
+        if use_anchors:
+            for anchor in self.compass.top_anchor_tokens(query_text, k=3):
+                a_cell = self.compass.vector_to_cell(self.compass.encode_vector(anchor))
+                if a_cell not in candidate_cells:
+                    candidate_cells.append(a_cell)
 
-        semantic_cells = self.compass.neighbor_cells(q_vec, radius=neighbor_radius)
-        for c in semantic_cells:
-            if c not in candidate_cells:
-                candidate_cells.append(c)
+        if use_morton_3d:
+            semantic_cells = self.compass.neighbor_cells(q_vec, radius=neighbor_radius)
+            for c in semantic_cells:
+                if c not in candidate_cells:
+                    candidate_cells.append(c)
 
         # Inhibition of Return (IOR): avoid re-visiting Morton cells already explored in this session
         if inhibited_cells:
@@ -730,7 +759,7 @@ class CortexStorage:
             if unvisited:
                 candidate_cells = unvisited
 
-        primary_cell = candidate_cells[0]
+        primary_cell = candidate_cells[0] if candidate_cells else 0
         math_time_ms = (time.perf_counter() - t_math0) * 1000.0
 
         t_io0 = time.perf_counter()
