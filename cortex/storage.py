@@ -1,32 +1,36 @@
-"""2-Level Hierarchical Morton HDD storage engine for CortexDrive.
-
-Scales to 21-bit+ Morton curves (2,097,152+ micro-cells) while keeping the RAM
-directory (`cortex.idx`) fixed at 512 KB (32,768 macro-cells).
+"""Anchor-addressed disk storage engine for CortexDrive.
 
 Layout:
 - `cortex.idx` (RAM): 32,768 macro-cell entries (offset, length, count) = 512 KB.
-- `cortex.bin` (HDD): each macro-cell starts with a compact Micro-TOC
-  (`(num_micros + 1) * uint32` = 260 bytes for 21-bit Morton) followed by
-  contiguous micro-cells. Records include a 64-bit SimHash filter + int8 vector.
+- `cortex.bin` (disk): each macro-cell starts with a compact Micro-TOC
+  (`(num_micros + 1) * uint32` = 260 bytes) followed by contiguous micro-cells.
+- `cortex.hot` (RAM): anchors too frequent to have a list of their own.
+
+A fact is stored under the cells of its rarest salient anchors. Frequent anchors
+are only addressed in pairs, so no single entity grows an unbounded list.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import struct
 import time
+from array import array
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 from typing import Iterable
 
 import numpy as np
+import xxhash
 
 from cortex.compass import MathCompass, normalize_text, _TOKEN_RE, STOPWORDS
 
 # Header: magic (8B), version (u32), dim (u32), bits_per_axis (u32), seed (u32), total_facts (u64)
 _IDX_HEADER_FMT = "<8sIIIIQ"
 _IDX_HEADER_SIZE = struct.calcsize(_IDX_HEADER_FMT)
-_IDX_MAGIC = b"CTXIDX02"
+_IDX_MAGIC = b"CTXIDX03"
 
 # Macro-cell entry in RAM: offset (u64), byte_length (u32), fact_count (u32) -> 16 bytes/macro
 _MACRO_ENTRY_DTYPE = np.dtype([
@@ -41,7 +45,10 @@ _REC_HDR_SIZE = struct.calcsize(_REC_HDR_FMT)
 
 _MACRO_BITS_CAP = 15  # 32,768 macro-cells = 512 KB fixed in RAM
 _SINGLE_SEEK_THRESHOLD = 65536  # 64 KB
-_HIPPO_ID_BASE = 1_000_000_000  # Episodic fact IDs start at 1B to avoid colliding with cortex.bin
+_U32_MAX = 0xFFFFFFFF  # fact IDs, macro-cell lengths and micro-TOC offsets are uint32
+_HOT_LIMIT = 256  # anchors found in more facts than this are only addressed in pairs
+_PARTITIONS = 256  # build() sorts one partition of macro-cells at a time in RAM
+_DF_SLOTS = 1 << 22  # fixed-size hashed anchor frequency counters (16 MB)
 
 
 @dataclass(slots=True)
@@ -84,6 +91,8 @@ class CortexStorage:
         self.bin_path = self.db_dir / "cortex.bin"
         self.idx_path = self.db_dir / "cortex.idx"
         self.wal_path = self.db_dir / "hippocampus.wal"
+        self.hot_path = self.db_dir / "cortex.hot"
+        self.hot: frozenset[str] = frozenset()
 
         self.compass: MathCompass | None = None
         self.macros: np.ndarray | None = None
@@ -118,133 +127,190 @@ class CortexStorage:
         self.num_micros = 1 << self.micro_bits
         self.micro_mask = self.num_micros - 1
 
+    def _cells(self, text: str, query: bool = False) -> list[int]:
+        """Morton cells that address `text`: rare anchors first, then pairs of frequent ones."""
+        assert self.compass is not None
+        tokens = self.compass.top_anchor_tokens(text, k=len(text))
+        rare = [t for t in tokens if t not in self.hot][: 4 if query else 3]
+        # shortcut: only the 3 most salient frequent anchors of a fact are paired (4 of a query), and a pair can itself
+        # grow large; go to triples if measured reads per query show it.
+        hot = sorted([t for t in tokens if t in self.hot][: 4 if query else 3])
+        keys = rare + [f"{a} {b}" for a, b in combinations(hot, 2)] or [text]
+        cells = (self.compass.vector_to_cell(self.compass.encode_vector(k)) for k in keys)
+        return list(dict.fromkeys(cells))
+
+    def _pack_macro(self, micro_map: dict[int, list[bytes]]) -> bytes:
+        """Serialize one macro-cell: Micro-TOC followed by its micro-cells."""
+        rel_offsets = np.zeros(self.num_micros + 1, dtype=np.uint32)
+        cursor = (self.num_micros + 1) * 4
+        chunks: list[bytes] = []
+        for m_id in range(self.num_micros):
+            rel_offsets[m_id] = cursor
+            for rec in micro_map.get(m_id, ()):
+                chunks.append(rec)
+                cursor += len(rec)
+            if cursor > _U32_MAX:
+                raise OverflowError("Macro-cell exceeds the 4 GB format limit")
+        rel_offsets[self.num_micros] = cursor
+        return rel_offsets.tobytes() + b"".join(chunks)
+
+    def _split_macro(self, buf: bytes) -> dict[int, list[bytes]]:
+        """Inverse of `_pack_macro`: micro_id -> raw records."""
+        assert self.compass is not None
+        dim = self.compass.dim
+        rel = np.frombuffer(buf, dtype=np.uint32, count=self.num_micros + 1)
+        micro_map: dict[int, list[bytes]] = {}
+        for m_id in range(self.num_micros):
+            p, end = int(rel[m_id]), int(rel[m_id + 1])
+            while p < end:
+                text_len = struct.unpack_from(_REC_HDR_FMT, buf, p)[2]
+                rec_end = p + _REC_HDR_SIZE + dim + text_len
+                micro_map.setdefault(m_id, []).append(buf[p:rec_end])
+                p = rec_end
+        return micro_map
+
+    def _write_index(self, macros: np.ndarray, total_facts: int) -> None:
+        """Atomically replace `cortex.idx`."""
+        assert self.compass is not None
+        tmp_idx = self.db_dir / "cortex.idx.tmp"
+        with open(tmp_idx, "wb") as f_idx:
+            f_idx.write(
+                struct.pack(
+                    _IDX_HEADER_FMT,
+                    _IDX_MAGIC,
+                    3,
+                    self.compass.dim,
+                    self.compass.bits_per_axis,
+                    self.compass.seed,
+                    total_facts,
+                )
+            )
+            f_idx.write(macros.tobytes())
+            f_idx.flush()
+            os.fsync(f_idx.fileno())
+        os.replace(tmp_idx, self.idx_path)
+
     def build(
         self,
         facts: Iterable[str],
         dim: int = 256,
         bits_per_axis: int = 7,
         seed: int = 20261203,
-        use_anchors: bool = True,
-        use_morton_3d: bool = True,
+        hot_limit: int = _HOT_LIMIT,
     ) -> dict[str, float | int]:
-        """Encode, 2-level Morton-sort, and pack all atomic facts onto the HDD."""
+        """Encode and pack facts with bounded RAM: count anchors, partition on disk, sort each part."""
         t0 = time.perf_counter()
         self.db_dir.mkdir(parents=True, exist_ok=True)
         self.close()
 
         compass = MathCompass(dim=dim, bits_per_axis=bits_per_axis, seed=seed)
         self._configure_hierarchy(compass.total_bits)
+        self.compass = compass
 
-        # macro_id -> micro_id -> list of (fact_id, simhash64, q_vec_bytes, text_bytes)
-        macro_buckets: dict[int, dict[int, list[tuple[int, int, bytes, bytes]]]] = {}
+        tmp_dir = self.db_dir / "build.tmp"
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        tmp_dir.mkdir()
+        spool = tmp_dir / "facts.bin"
+
+        # Pass 1: spool the (possibly one-shot) input and find the frequent anchors
+        counts = array("I", bytes(4 * _DF_SLOTS))
+        candidates: set[str] = set()
+        total = 0
+        with open(spool, "wb") as f_spool:
+            for raw_text in facts:
+                text = raw_text.strip()
+                if not text:
+                    continue
+                data = text.encode("utf-8")[:65535]
+                f_spool.write(struct.pack("<H", len(data)) + data)
+                for tok in compass.top_anchor_tokens(text, k=len(text)):
+                    slot = xxhash.xxh64_intdigest(tok.encode("utf-8")) % _DF_SLOTS
+                    counts[slot] += 1
+                    if counts[slot] > hot_limit:
+                        candidates.add(tok)
+                total += 1
+        if total > _U32_MAX:
+            raise OverflowError("Fact IDs are uint32")
+        # Hash collisions only overcount, so recount the candidates exactly
+        exact = dict.fromkeys(candidates, 0)
+        with open(spool, "rb") as f_spool:
+            for _ in range(total):
+                data = f_spool.read(struct.unpack("<H", f_spool.read(2))[0])
+                for tok in compass.top_anchor_tokens(data.decode("utf-8", errors="replace"), k=len(data)):
+                    if tok in exact:
+                        exact[tok] += 1
+        hot = {tok for tok, n in exact.items() if n > hot_limit}
+        self.hot = frozenset(hot)
+
+        # Pass 2: append (micro_id, record) to the partition file of each target macro-cell
+        per_part = max(1, self.num_macros // _PARTITIONS)
+        parts = [open(tmp_dir / f"part{i:03d}", "wb") for i in range(self.num_macros // per_part)]
         active_micro_cells: set[int] = set()
+        try:
+            with open(spool, "rb") as f_spool:
+                for fact_id in range(total):
+                    data = f_spool.read(struct.unpack("<H", f_spool.read(2))[0])
+                    text = data.decode("utf-8", errors="replace")
+                    vec = compass.encode_vector(text)
+                    rec = (
+                        struct.pack(_REC_HDR_FMT, fact_id, compass.simhash64(vec), len(data))
+                        + compass.quantize_int8(vec).tobytes()
+                        + data
+                    )
+                    for cid in self._cells(text):
+                        active_micro_cells.add(cid)
+                        macro_id = cid >> self.micro_bits
+                        parts[macro_id // per_part].write(
+                            struct.pack("<IBI", macro_id, cid & self.micro_mask, len(rec)) + rec
+                        )
+        finally:
+            for part in parts:
+                part.close()
 
-        fact_id = 0
-        for raw_text in facts:
-            text = raw_text.strip()
-            if not text:
-                continue
-            vec = compass.encode_vector(text)
-            sig = compass.simhash64(vec)
-            q_vec = compass.quantize_int8(vec).tobytes()
-            text_bytes = text.encode("utf-8")
-            if len(text_bytes) > 65535:
-                text_bytes = text_bytes[:65535]
-
-            target_cells: list[int] = []
-            if use_morton_3d:
-                target_cells.append(compass.vector_to_cell(vec))
-            if use_anchors:
-                for anchor in compass.top_anchor_tokens(text, k=3):
-                    a_cell = compass.vector_to_cell(compass.encode_vector(anchor))
-                    if a_cell not in target_cells:
-                        target_cells.append(a_cell)
-            if not target_cells:
-                target_cells.append(compass.vector_to_cell(vec))
-
-            rec = (fact_id, sig, q_vec, text_bytes)
-            for cid in target_cells:
-                active_micro_cells.add(cid)
-                macro_id = cid >> self.micro_bits
-                micro_id = cid & self.micro_mask
-                macro_buckets.setdefault(macro_id, {}).setdefault(micro_id, []).append(rec)
-
-            fact_id += 1
-
+        # Pass 3: group one partition at a time and write macro-cells in order
         macros = np.zeros(self.num_macros, dtype=_MACRO_ENTRY_DTYPE)
-        current_offset = 0
-        toc_size = (self.num_micros + 1) * 4
-
+        offset = 0
+        entry_size = struct.calcsize("<IBI")
         with open(self.bin_path, "wb", buffering=1024 * 1024) as f_bin:
-            for macro_id in sorted(macro_buckets.keys()):
-                micro_map = macro_buckets[macro_id]
-                macro_start = current_offset
-
-                # Build Micro-TOC relative offsets
-                rel_offsets = np.zeros(self.num_micros + 1, dtype=np.uint32)
-                cursor = toc_size
-                macro_count = 0
-
-                packed_micros: list[bytes] = []
-                for m_id in range(self.num_micros):
-                    rel_offsets[m_id] = cursor
-                    recs = micro_map.get(m_id)
-                    if recs:
-                        macro_count += len(recs)
-                        for fid, sig, q_vec_bytes, text_bytes in recs:
-                            hdr = struct.pack(_REC_HDR_FMT, fid, sig, len(text_bytes))
-                            chunk = hdr + q_vec_bytes + text_bytes
-                            packed_micros.append(chunk)
-                            cursor += len(chunk)
-                rel_offsets[self.num_micros] = cursor
-
-                f_bin.write(rel_offsets.tobytes())
-                for chunk in packed_micros:
-                    f_bin.write(chunk)
-
-                current_offset += cursor
-                macros[macro_id]["offset"] = macro_start
-                macros[macro_id]["length"] = cursor
-                macros[macro_id]["count"] = macro_count
-
+            for part in parts:
+                raw = Path(part.name).read_bytes()
+                buckets: dict[int, dict[int, list[bytes]]] = {}
+                pos = 0
+                while pos < len(raw):
+                    macro_id, micro_id, size = struct.unpack_from("<IBI", raw, pos)
+                    pos += entry_size
+                    buckets.setdefault(macro_id, {}).setdefault(micro_id, []).append(raw[pos : pos + size])
+                    pos += size
+                for macro_id in sorted(buckets):
+                    block = self._pack_macro(buckets[macro_id])
+                    f_bin.write(block)
+                    macros[macro_id] = (offset, len(block), sum(map(len, buckets[macro_id].values())))
+                    offset += len(block)
             f_bin.flush()
             os.fsync(f_bin.fileno())
 
-        with open(self.idx_path, "wb") as f_idx:
-            header = struct.pack(
-                _IDX_HEADER_FMT,
-                _IDX_MAGIC,
-                2,
-                dim,
-                bits_per_axis,
-                seed,
-                fact_id,
-            )
-            f_idx.write(header)
-            f_idx.write(macros.tobytes())
-            f_idx.flush()
+        self.hot_path.write_text("\n".join(sorted(hot)), encoding="utf-8")
+        self._write_index(macros, total)
+        shutil.rmtree(tmp_dir)
 
-        self.compass = compass
         self.macros = macros
-        self.total_facts = fact_id
-        self.total_db_bytes = current_offset
+        self.total_facts = total
+        self.total_db_bytes = offset
         self._hippo_cells = {}
         self._hippo_count = 0
         if self.wal_path.exists():
             self.wal_path.unlink()
 
-        elapsed = time.perf_counter() - t0
-        non_empty_macros = int(np.count_nonzero(macros["count"]))
-        non_empty_micros = len(active_micro_cells)
         return {
-            "total_facts": fact_id,
+            "total_facts": total,
             "num_cells": compass.num_cells,
-            "non_empty_cells": non_empty_micros,
-            "non_empty_macros": non_empty_macros,
-            "avg_facts_per_non_empty_cell": round(fact_id / max(1, non_empty_micros), 2),
-            "hdd_bin_bytes": current_offset,
+            "non_empty_cells": len(active_micro_cells),
+            "non_empty_macros": int(np.count_nonzero(macros["count"])),
+            "avg_facts_per_non_empty_cell": round(total / max(1, len(active_micro_cells)), 2),
+            "hot_anchors": len(hot),
+            "hdd_bin_bytes": offset,
             "ram_idx_bytes": int(macros.nbytes),
-            "build_seconds": round(elapsed, 3),
+            "build_seconds": round(time.perf_counter() - t0, 3),
         }
 
     def load(self) -> None:
@@ -258,24 +324,20 @@ class CortexStorage:
                 _IDX_HEADER_FMT, hdr_bytes
             )
             if magic != _IDX_MAGIC:
-                raise ValueError("Invalid cortex.idx magic header (rebuild required for v2)")
+                raise ValueError("Invalid cortex.idx magic header (rebuild required for v3)")
             macros_bytes = f_idx.read()
 
         self.compass = MathCompass(dim=dim, bits_per_axis=bits_per_axis, seed=seed)
         self._configure_hierarchy(self.compass.total_bits)
         self.macros = np.frombuffer(macros_bytes, dtype=_MACRO_ENTRY_DTYPE).copy()
         self.total_facts = int(total_facts)
+        self.hot = frozenset(self.hot_path.read_text(encoding="utf-8").split())
         self.total_db_bytes = self.bin_path.stat().st_size
         self._bin_file = open(self.bin_path, "rb", buffering=0)
         self._load_hippocampus()
 
     def _index_hippo_in_ram(self, fact_id: int, sig: int, vec: np.ndarray, text: str) -> list[int]:
-        assert self.compass is not None
-        target_cells: list[int] = [self.compass.vector_to_cell(vec)]
-        for anchor in self.compass.top_anchor_tokens(text, k=3):
-            a_cell = self.compass.vector_to_cell(self.compass.encode_vector(anchor))
-            if a_cell not in target_cells:
-                target_cells.append(a_cell)
+        target_cells = self._cells(text)
         entry = (fact_id, sig, vec, text)
         for cid in target_cells:
             self._hippo_cells.setdefault(cid, []).append(entry)
@@ -323,7 +385,9 @@ class CortexStorage:
         q_vec_bytes = self.compass.quantize_int8(vec).tobytes()
         text_bytes = clean.encode("utf-8")[:65535]
 
-        fact_id = _HIPPO_ID_BASE + self._hippo_count
+        fact_id = self.total_facts + self._hippo_count  # the ID it keeps after sleep
+        if fact_id > _U32_MAX:
+            raise OverflowError("Fact IDs are uint32")
         hdr = struct.pack(_REC_HDR_FMT, fact_id, sig, len(text_bytes))
 
         with open(self.wal_path, "ab") as f_wal:
@@ -387,11 +451,7 @@ class CortexStorage:
 
             anchors = self.compass.top_anchor_tokens(text, k=3)
             tokens = _content_tokens(text)
-            target_cells: list[int] = [self.compass.vector_to_cell(unit_vec)]
-            for anchor in anchors:
-                a_cell = self.compass.vector_to_cell(self.compass.encode_vector(anchor))
-                if a_cell not in target_cells:
-                    target_cells.append(a_cell)
+            target_cells = self._cells(text)
 
             packed_rec = struct.pack(_REC_HDR_FMT, next_fid, sig, text_len) + q_vec_bytes + text_bytes
             item = (sig, unit_vec, anchors, tokens, packed_rec)
@@ -406,6 +466,7 @@ class CortexStorage:
 
         # Pre-scan only the affected macro-cells (< 2 ms) to collect all superseded fact_ids globally
         superseded_ids: set[int] = set()
+        stale_macros: set[int] = set()  # every macro-cell holding a copy of a superseded fact
         with open(self.bin_path, "rb") as f_scan:
             for macro_id, micro_map in hippo_macro_buckets.items():
                 old_entry = self.macros[macro_id]
@@ -448,129 +509,48 @@ class CortexStorage:
                                     jaccard = (len(old_tokens & new_tokens) / union_len) if union_len else 0.0
                                     if jaccard >= 0.30:
                                         superseded_ids.add(old_fid)
+                                        stale_macros.update(c >> self.micro_bits for c in self._cells(old_text))
                                         break
                         p = rec_end
 
-        # Close open read handle before atomic replace on Windows
+        # Rewrite only the touched macro-cells, appending them to cortex.bin. The old index
+        # stays valid until the new one atomically replaces it.
         self.close()
-
-        tmp_bin = self.db_dir / "cortex.bin.tmp"
-        tmp_idx = self.db_dir / "cortex.idx.tmp"
-        new_macros = np.zeros(self.num_macros, dtype=_MACRO_ENTRY_DTYPE)
-        toc_size = (self.num_micros + 1) * 4
-        new_offset = 0
+        new_macros = self.macros.copy()
         replaced_records = 0
 
-        with (
-            open(self.bin_path, "rb", buffering=4 * 1024 * 1024) as f_old,
-            open(tmp_bin, "wb", buffering=4 * 1024 * 1024) as f_new,
-        ):
-            for macro_id in range(self.num_macros):
-                old_entry = self.macros[macro_id]
-                old_len = int(old_entry["length"])
-                old_cnt = int(old_entry["count"])
-                old_off = int(old_entry["offset"])
-                new_micro_map = hippo_macro_buckets.get(macro_id)
+        with open(self.bin_path, "r+b") as f_bin:
+            end = f_bin.seek(0, os.SEEK_END)
+            for macro_id in sorted(stale_macros | hippo_macro_buckets.keys()):
+                entry = self.macros[macro_id]
+                micro_map: dict[int, list[bytes]] = {}
+                if int(entry["length"]):
+                    f_bin.seek(int(entry["offset"]))
+                    micro_map = self._split_macro(f_bin.read(int(entry["length"])))
+                for m_id, recs in micro_map.items():
+                    kept = [r for r in recs if struct.unpack_from("<I", r)[0] not in superseded_ids]
+                    replaced_records += len(recs) - len(kept)
+                    micro_map[m_id] = kept
+                for m_id, items in hippo_macro_buckets.get(macro_id, {}).items():
+                    micro_map.setdefault(m_id, []).extend(item[-1] for item in items)
 
-                if old_cnt == 0 and not new_micro_map:
-                    continue
+                count = sum(map(len, micro_map.values()))
+                block = self._pack_macro(micro_map) if count else b""
+                f_bin.seek(end)
+                f_bin.write(block)
+                new_macros[macro_id] = (end if count else 0, len(block), count)
+                end += len(block)
+            f_bin.flush()
+            os.fsync(f_bin.fileno())
 
-                if old_cnt > 0 and not new_micro_map and not superseded_ids:
-                    # Fast raw sequential copy without decoding existing facts
-                    f_old.seek(old_off)
-                    raw_macro = f_old.read(old_len)
-                    f_new.write(raw_macro)
-                    new_macros[macro_id]["offset"] = new_offset
-                    new_macros[macro_id]["length"] = old_len
-                    new_macros[macro_id]["count"] = old_cnt
-                    new_offset += old_len
-                    continue
-
-                # Merge existing macro-cell with newly learned Hippocampus records (and purge superseded_ids)
-                old_buf = b""
-                old_rel = None
-                if old_cnt > 0:
-                    f_old.seek(old_off)
-                    old_buf = f_old.read(old_len)
-                    old_rel = np.frombuffer(old_buf, dtype=np.uint32, count=self.num_micros + 1)
-
-                new_rel = np.zeros(self.num_micros + 1, dtype=np.uint32)
-                cursor = toc_size
-                merged_chunks: list[bytes] = []
-                kept_or_added_cnt = 0
-
-                for m_id in range(self.num_micros):
-                    new_rel[m_id] = cursor
-                    extra_items = new_micro_map.get(m_id) if new_micro_map else None
-
-                    if old_rel is not None:
-                        s_idx = int(old_rel[m_id])
-                        e_idx = int(old_rel[m_id + 1])
-                        if e_idx > s_idx:
-                            if not extra_items and not superseded_ids:
-                                slice_bytes = old_buf[s_idx:e_idx]
-                                merged_chunks.append(slice_bytes)
-                                cursor += len(slice_bytes)
-                                p = s_idx
-                                while p < e_idx:
-                                    _fid, _sig, tlen = struct.unpack_from(_REC_HDR_FMT, old_buf, p)
-                                    p += _REC_HDR_SIZE + dim + tlen
-                                    kept_or_added_cnt += 1
-                            else:
-                                p = s_idx
-                                while p < e_idx:
-                                    old_fid, _old_sig, tlen = struct.unpack_from(_REC_HDR_FMT, old_buf, p)
-                                    rec_end = p + _REC_HDR_SIZE + dim + tlen
-                                    if old_fid in superseded_ids:
-                                        replaced_records += 1
-                                    else:
-                                        rec_bytes = old_buf[p:rec_end]
-                                        merged_chunks.append(rec_bytes)
-                                        cursor += len(rec_bytes)
-                                        kept_or_added_cnt += 1
-                                    p = rec_end
-
-                    if extra_items:
-                        kept_or_added_cnt += len(extra_items)
-                        for _sig, _vec, _anchors, _tokens, rec_bytes in extra_items:
-                            merged_chunks.append(rec_bytes)
-                            cursor += len(rec_bytes)
-
-                new_rel[self.num_micros] = cursor
-                f_new.write(new_rel.tobytes())
-                for chunk in merged_chunks:
-                    f_new.write(chunk)
-
-                new_macros[macro_id]["offset"] = new_offset
-                new_macros[macro_id]["length"] = cursor
-                new_macros[macro_id]["count"] = kept_or_added_cnt
-                new_offset += cursor
-
-            f_new.flush()
-            os.fsync(f_new.fileno())
-
-        with open(tmp_idx, "wb") as f_idx:
-            header = struct.pack(
-                _IDX_HEADER_FMT,
-                _IDX_MAGIC,
-                2,
-                dim,
-                self.compass.bits_per_axis,
-                self.compass.seed,
-                next_fid,
-            )
-            f_idx.write(header)
-            f_idx.write(new_macros.tobytes())
-            f_idx.flush()
-
-        os.replace(tmp_bin, self.bin_path)
-        os.replace(tmp_idx, self.idx_path)
-        if self.wal_path.exists():
-            self.wal_path.unlink()
-
+        self._write_index(new_macros, next_fid)
+        self.wal_path.unlink(missing_ok=True)
         self.macros = new_macros
         self.total_facts = next_fid
-        self.total_db_bytes = new_offset
+        if end > 2 * int(new_macros["length"].sum()):
+            end = self._compact()
+
+        self.total_db_bytes = end
         self._hippo_cells = {}
         self._hippo_count = 0
         self._bin_file = open(self.bin_path, "rb", buffering=0)
@@ -584,6 +564,28 @@ class CortexStorage:
             "ram_idx_bytes": int(new_macros.nbytes),
             "sleep_seconds": round(elapsed, 3),
         }
+
+    def _compact(self) -> int:
+        """Drop the dead space left by sleep cycles. Returns the new file size."""
+        assert self.macros is not None
+        tmp_bin = self.db_dir / "cortex.bin.tmp"
+        macros = self.macros.copy()
+        offset = 0
+        with open(self.bin_path, "rb") as f_old, open(tmp_bin, "wb", buffering=4 * 1024 * 1024) as f_new:
+            for macro_id in np.flatnonzero(macros["length"]):
+                f_old.seek(int(macros[macro_id]["offset"]))
+                f_new.write(f_old.read(int(macros[macro_id]["length"])))
+                macros[macro_id]["offset"] = offset
+                offset += int(macros[macro_id]["length"])
+            f_new.flush()
+            os.fsync(f_new.fileno())
+        # shortcut: a crash between these two replaces corrupts the database; name the
+        # .bin by generation inside cortex.idx if databases must survive that.
+        total = self.total_facts
+        os.replace(tmp_bin, self.bin_path)
+        self._write_index(macros, total)
+        self.macros = macros
+        return offset
 
     def _score_hippocampus_cell(
         self,
@@ -679,12 +681,6 @@ class CortexStorage:
             candidates.append((fid, hamming, vec_start, text_end))
             pos = text_end
 
-        # If micro-cell is crowded, pre-filter by SimHash64 Hamming distance
-        if len(candidates) > 12:
-            filtered = [c for c in candidates if c[1] <= 28]
-            if filtered:
-                candidates = filtered
-
         count = len(candidates)
         vecs = np.empty((count, dim), dtype=np.float32)
         texts: list[str] = []
@@ -723,12 +719,9 @@ class CortexStorage:
         self,
         query_text: str,
         top_k: int = 3,
-        neighbor_radius: int = 1,
-        max_probes: int = 7,
+        max_probes: int = 10,
         early_stop_score: float = 0.52,
         inhibited_cells: set[int] | None = None,
-        use_anchors: bool = True,
-        use_morton_3d: bool = True,
     ) -> RetrievalTrace:
         """Locate and retrieve top-k atomic facts using 2-level Math Compass + HDD seek."""
         if self.compass is None or self.macros is None or self._bin_file is None:
@@ -740,18 +733,7 @@ class CortexStorage:
         q_sig = self.compass.simhash64(q_vec)
         q_tokens = _content_tokens(query_text)
 
-        candidate_cells: list[int] = []
-        if use_anchors:
-            for anchor in self.compass.top_anchor_tokens(query_text, k=3):
-                a_cell = self.compass.vector_to_cell(self.compass.encode_vector(anchor))
-                if a_cell not in candidate_cells:
-                    candidate_cells.append(a_cell)
-
-        if use_morton_3d:
-            semantic_cells = self.compass.neighbor_cells(q_vec, radius=neighbor_radius)
-            for c in semantic_cells:
-                if c not in candidate_cells:
-                    candidate_cells.append(c)
+        candidate_cells = self._cells(query_text, query=True)
 
         # Inhibition of Return (IOR): avoid re-visiting Morton cells already explored in this session
         if inhibited_cells:
@@ -759,7 +741,7 @@ class CortexStorage:
             if unvisited:
                 candidate_cells = unvisited
 
-        primary_cell = candidate_cells[0] if candidate_cells else 0
+        primary_cell = candidate_cells[0]
         math_time_ms = (time.perf_counter() - t_math0) * 1000.0
 
         t_io0 = time.perf_counter()

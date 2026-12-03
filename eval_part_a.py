@@ -1,9 +1,8 @@
-"""Independent evaluation (vs SQLite FTS5 BM25) and addressing ablation for CortexDrive.
+"""Independent evaluation of CortexDrive against SQLite FTS5 (BM25).
 
-Implements Scale Plan 11 Part A (items 2 and 3):
+Scale Plan 11 Part A, item 2 (the item 3 ablation that removed the 3D copy is in commit 337cb41):
 - 400 independent queries across 4 regimes over 100,000 facts
 - Fair comparison against SQLite FTS5 (BM25)
-- Ablation study: Full vs Anchors-only vs 3D-Morton-only
 """
 
 from __future__ import annotations
@@ -134,7 +133,10 @@ def _fts5_query_expr(query_text: str) -> str:
     return " OR ".join(f'"{t}"' for t in dict.fromkeys(toks))
 
 
-def eval_fts5(facts: list[str], cases: list[EvalCase], db_path: Path) -> dict[str, object]:
+def eval_fts5(
+    facts: list[str], cases: list[EvalCase], db_path: Path, max_df: int | None = None
+) -> dict[str, object]:
+    """BM25 with an OR of the query words; `max_df` skips words found in more facts than that."""
     t0 = time.perf_counter()
     if db_path.exists():
         db_path.unlink()
@@ -145,11 +147,20 @@ def eval_fts5(facts: list[str], cases: list[EvalCase], db_path: Path) -> dict[st
     build_s = time.perf_counter() - t0
     db_mb = db_path.stat().st_size / (1024 * 1024)
 
+    df: dict[str, int] = {}
+    if max_df is not None:
+        con.execute("CREATE VIRTUAL TABLE temp.vocab USING fts5vocab(main, facts_fts, row)")
+        df = dict(con.execute("SELECT term, doc FROM temp.vocab"))
+
     latencies_ms: list[float] = []
     by_regime: dict[str, list[tuple[bool, bool]]] = {}
 
     for c in cases:
         expr = _fts5_query_expr(c.query_text)
+        if max_df is not None:
+            # A hyphenated ID is a phrase, absent from the vocabulary, so it is always kept
+            rare = [t for t in expr.split(" OR ") if df.get(t.strip('"'), 0) <= max_df]
+            expr = " OR ".join(rare) or expr
         qt0 = time.perf_counter()
         rows = con.execute(
             "SELECT text FROM facts_fts WHERE facts_fts MATCH ? ORDER BY bm25(facts_fts) LIMIT 3",
@@ -163,7 +174,7 @@ def eval_fts5(facts: list[str], cases: list[EvalCase], db_path: Path) -> dict[st
 
     con.close()
     return {
-        "name": "SQLite FTS5 (BM25)",
+        "name": "SQLite FTS5 (BM25)" if max_df is None else f"FTS5, skipping terms in > {max_df} facts",
         "build_s": build_s,
         "disk_mb": db_mb,
         "ram_kb": 0.0,  # managed by SQLite page cache
@@ -179,12 +190,9 @@ def eval_cortex(
     facts: list[str],
     cases: list[EvalCase],
     db_dir: Path,
-    name: str,
-    use_anchors: bool,
-    use_morton_3d: bool,
 ) -> dict[str, object]:
     storage = CortexStorage(db_dir)
-    stats = storage.build(facts, dim=256, bits_per_axis=7, use_anchors=use_anchors, use_morton_3d=use_morton_3d)
+    stats = storage.build(facts)
     storage.load()
 
     latencies_ms: list[float] = []
@@ -194,13 +202,7 @@ def eval_cortex(
 
     for c in cases:
         qt0 = time.perf_counter()
-        trace = storage.query(
-            c.query_text,
-            top_k=3,
-            max_probes=7,
-            use_anchors=use_anchors,
-            use_morton_3d=use_morton_3d,
-        )
+        trace = storage.query(c.query_text, top_k=3)
         latencies_ms.append((time.perf_counter() - qt0) * 1000.0)
         bytes_read.append(trace.bytes_read)
         seeks.append(trace.hdd_seeks)
@@ -211,7 +213,7 @@ def eval_cortex(
 
     storage.close()
     return {
-        "name": name,
+        "name": "CortexDrive",
         "build_s": float(stats["build_seconds"]),
         "disk_mb": float(stats["hdd_bin_bytes"]) / (1024 * 1024),
         "ram_kb": float(stats["ram_idx_bytes"]) / 1024,
@@ -226,7 +228,7 @@ def eval_cortex(
 def print_summary(results: list[dict[str, object]]) -> None:
     regimes = ["1_entity_id", "2_morphological", "3_multi_fact_entity", "4_no_entity_id"]
 
-    t_overall = Table(title="Independent Evaluation & Addressing Ablation (100,000 facts, 400 queries)")
+    t_overall = Table(title="Independent Evaluation (100,000 facts, 400 queries)")
     t_overall.add_column("System / Config", style="cyan")
     t_overall.add_column("Recall@1", style="green")
     t_overall.add_column("Recall@3", style="green")
@@ -274,9 +276,8 @@ def main() -> None:
         tmp_dir = Path(tmp)
         results = [
             eval_fts5(facts, cases, tmp_dir / "fts5.db"),
-            eval_cortex(facts, cases, tmp_dir / "cortex_full", "CortexDrive (Full)", True, True),
-            eval_cortex(facts, cases, tmp_dir / "cortex_anchors", "Ablation: Anchors Only (no 3D)", True, False),
-            eval_cortex(facts, cases, tmp_dir / "cortex_3d", "Ablation: 3D Morton Only (no Anchors)", False, True),
+            eval_fts5(facts, cases, tmp_dir / "fts5_rare.db", max_df=1000),
+            eval_cortex(facts, cases, tmp_dir / "cortex"),
         ]
     print_summary(results)
 

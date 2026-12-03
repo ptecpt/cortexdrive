@@ -129,7 +129,7 @@ def run_benchmark(num_facts: int, db_dir: Path, run_llm: bool) -> None:
     total_seeks = 0
 
     for gt_fact, question, expected_substr in TEST_CASES:
-        trace = engine.storage.query(question, top_k=3, max_probes=7)
+        trace = engine.storage.query(question, top_k=3)
         total_math_ms += trace.math_time_ms
         total_io_ms += trace.hdd_io_time_ms
         total_bytes_read += trace.bytes_read

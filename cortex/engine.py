@@ -82,7 +82,7 @@ class CortexEngine:
         """Consolidate all Hippocampus WAL facts sequentially into cortex.bin and cortex.idx."""
         return self.storage.consolidate_sleep()
 
-    def ask(self, query: str, top_k: int = 3, max_probes: int = 7) -> CortexResponse:
+    def ask(self, query: str, top_k: int = 3, max_probes: int = 10) -> CortexResponse:
         trace = self.storage.query(query, top_k=top_k, max_probes=max_probes)
         llm_res = self.intelligence.answer_grounded(query, trace.facts)
         return CortexResponse(
@@ -97,7 +97,7 @@ class CortexEngine:
         query: str,
         max_hops: int = 4,
         top_k_per_hop: int = 2,
-        max_probes: int = 7,
+        max_probes: int = 10,
     ) -> MultiHopResponse:
         """Iterative cycle: Think -> Emit SEEK -> Purge visited anchors + IOR -> Read Micro-Cell -> Answer."""
         if self.storage.compass is None:
