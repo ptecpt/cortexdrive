@@ -159,6 +159,8 @@ Sem nada que o código consiga calcular, o `tools` passou a fazer uma resposta d
 - **Custo:** mediana de 2,7 a 3,0 s por pergunta (antes 2,0, noutra amostra), pela segunda chamada.
 - **Reprodução:** quando o código não calcula, o pedido é igual ao da `base`, mas a resposta difere em 18 de 295 (MuSiQue) e 15 de 241 (2Wiki). A causa não foi investigada.
 
+Estes números reproduzem-se no commit `241a8ed`.
+
 ```
 python -X utf8 eval_reasoning.py run --split fresh --dataset musique 2wiki --configs base tools
 python -X utf8 -P analysis/tools_fix.py

@@ -7,12 +7,16 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from cortex import reasoning
 from cortex.fts import FtsArchive
 
 NOT_FOUND = "Information not found in the knowledge base."
+# Context window for everyday use (the evaluation used 8192; its largest prompt was 2,981 tokens).
+# shortcut: Ollama silently cuts a longer prompt; raise this if stored paragraphs are much longer than a few hundred words.
+NUM_CTX = 6144
 
 
 @dataclass(slots=True)
@@ -25,9 +29,10 @@ class CortexResponse:
 
 
 class CortexEngine:
-    def __init__(self, path: str | Path, model: str = reasoning.MODEL) -> None:
+    def __init__(self, path: str | Path, model: str = reasoning.MODEL, num_ctx: int = NUM_CTX) -> None:
         self.archive = FtsArchive(path)
         self.llm = reasoning.LLM(model)
+        self.num_ctx = num_ctx
 
     def build_knowledge(self, texts: list[str]) -> int:
         """Replace everything stored with `texts`. Returns how many were kept."""
@@ -60,7 +65,7 @@ class CortexEngine:
 
         answer, sources = NOT_FOUND, []
         if self.count() and self.archive.search(question, 1):
-            ctx = reasoning.Context(self.llm, search, [])
+            ctx = reasoning.Context(partial(self.llm, num_ctx=self.num_ctx), search, [])
             answer = reasoning.combined(question, ctx)
             sources = [found[i] for i in sorted(ctx.retrieved)]
         return CortexResponse(question, answer, sources, time.perf_counter() - t0, self.llm.calls)

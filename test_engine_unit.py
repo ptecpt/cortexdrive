@@ -18,6 +18,7 @@ class Fake:
         self.calls = 0
 
     def __call__(self, system, user, **kw):
+        assert kw["num_ctx"] == 6144  # the engine's lighter context reaches every call
         self.calls += 1
         return self.queue.pop(0)
 

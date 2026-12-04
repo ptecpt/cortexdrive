@@ -89,6 +89,7 @@ On MuSiQue the difference between one search and `combined` could be chance (p =
 ## Limitations
 
 - **It can invent.** "Not found" is returned only when the search finds nothing at all for the question. Otherwise the prompts make the model answer, so a question your knowledge does not cover still gets a confident-looking reply. Check the sources.
+- **Context window of 6,144 tokens** (`CortexEngine(..., num_ctx=...)`). Ollama silently cuts a longer prompt, which matters if your paragraphs are much longer than a few hundred words.
 - **Lexical search, not semantic.** Synonyms, paraphrases and translations are not understood. This is the main limit in the evaluation.
 - **Prompts and measurements are in English.** Other languages have not been tested.
 - **Answers are short** (a name, a date, yes or no), not explanations.
