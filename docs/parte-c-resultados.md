@@ -90,7 +90,7 @@ Quando o código chega a comparar os valores, acerta quase sempre nas comparaç�
 
 No MuSiQue quase não há nada para comparar: o código só atuou em 4 respostas de `tools` e 6 de `combined`, e **errou as 10**.
 
-**Falha conhecida do `tools`, não corrigida** (o código estava congelado): nas `bridge_comparison` fica em 31% contra 57% da `base`. Em quatro casos inspecionados, o modelo extraiu nomes de realizadores em vez de datas, ou o ano do filme em vez do nascimento do realizador; sem datas, o código devolve a resposta do modelo ou o último valor extraído, que pode ser um nome de realizador. `combined` sofre menos porque pesquisa os realizadores e, sem cálculo possível, faz uma resposta direta normal.
+**Falha do `tools` nestas 300** (corrigida depois, ver [Correção do `tools`](#correção-do-tools-300-perguntas-novas)): nas `bridge_comparison` fica em 31% contra 57% da `base`. Em quatro casos inspecionados, o modelo extraiu nomes de realizadores em vez de datas, ou o ano do filme em vez do nascimento do realizador; sem datas, o código devolve a resposta do modelo ou o último valor extraído, que pode ser um nome de realizador. `combined` sofre menos porque pesquisa os realizadores e, sem cálculo possível, faz uma resposta direta normal.
 
 ## Pensamento (`think`)
 
@@ -123,7 +123,7 @@ Total: 2,5 h de modelo; cerca de 4 h 20 de relógio com as pausas de proteção 
 - Certo exato é severo: no `oracle`, 47 das 134 falhas do MuSiQue e 40 das 111 do 2Wiki têm F1 ≥ 0,5 (quase certas ou mais longas).
 - Corpus pequeno e fechado (os parágrafos das perguntas de cada ficheiro de validação), pesquisa só lexical (BM25), sem embeddings.
 - Um só modelo, uma semente, um computador.
-- Mesmo com `temperature 0` e semente fixa a reprodução não é exata: 3 de 100 respostas do `oracle` mudaram entre corridas.
+- Mesmo com `temperature 0` e semente fixa a reprodução não é exata (ver também a correção do `tools`): 3 de 100 respostas do `oracle` mudaram entre corridas.
 
 ## Referências publicadas (não comparáveis)
 
@@ -136,13 +136,39 @@ HopRAG, [tabela 2](https://arxiv.org/html/2502.12442v2): GPT-4o, 20 passagens, 1
 
 A proximidade entre alguns destes números e os nossos **não indica paridade**: corpus, número de passagens e amostra são diferentes.
 
-## Próximo passo sugerido (fase 2, não feita)
+## Fase 2 (feita depois destas medições)
 
-Levar `combined` para o motor sobre `cortex/fts.py` para perguntas de comparação e relação, e atacar a pesquisa (no MuSiQue só 87 de 300 perguntas têm todos os parágrafos certos mesmo em várias etapas). Que a pesquisa semântica resolva isso é uma hipótese por testar. `cortex/engine.py` e `cortex/intelligence.py` não foram alterados.
+O motor passou a usar `combined` sobre `cortex/fts.py` e o armazenamento antigo foi removido ([desenho](superpowers/specs/2026-12-03-motor-fts5-design.md)). Continua por tratar a pesquisa (no MuSiQue só 87 de 300 perguntas têm todos os parágrafos certos mesmo em várias etapas); que a pesquisa semântica resolva isso é uma hipótese por testar.
+
+## Correção do `tools` (300 perguntas novas)
+
+Sem nada que o código consiga calcular, o `tools` passou a fazer uma resposta direta com os mesmos parágrafos, em vez de devolver a resposta ou o último valor da extração. Medido nas posições 401 a 700 de cada conjunto, nunca usadas, com o commit `241a8ed` (versão `e9456cf13d`). O `tools` antigo foi reconstruído a partir da resposta em bruto da primeira chamada, igual nas duas versões; a reconstrução coincide em 300 de 300 respostas das medições anteriores, em cada conjunto.
+
+| Certo exato % | n | `base` | `tools` antigo | `tools` novo | novo vs antigo (p) | novo vs `base` (p) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2Wiki, comparações entre realizadores | 66 | 68,2 | 45,5 | **65,2** | +15/−2 (0,002) | +3/−5 (0,727) |
+| 2Wiki, total | 300 | 37,0 | 32,7 | **37,3** | +22/−8 (0,016) | +8/−7 (1,000) |
+| 2Wiki, comparações simples | 72 | 75,0 | 83,3 | 79,2 | +3/−6 (0,508) | +4/−1 (0,375) |
+| 2Wiki, encadeadas | 125 | 5,6 | 5,6 | 6,4 | +1/−0 | +1/−0 |
+| 2Wiki, inferência | 37 | 13,5 | 2,7 | 10,8 | +3/−0 | +0/−1 |
+| MuSiQue, total | 300 | 12,7 | 12,7 | 13,0 | +14/−13 (1,000) | +1/−0 (1,000) |
+
+- **O erro está corrigido:** as comparações entre realizadores voltam ao nível da `base`, não acima. Era o esperado.
+- **`tools` continua sem ganho demonstrado sobre a `base`.** Onde o código calcula (59 perguntas no 2Wiki), acerta 50 contra 46 da `base` (p=0,344). No MuSiQue só calculou em 5.
+- **Contra o esperado:** a descida prevista nas encadeadas não apareceu; nas comparações simples o novo ficou abaixo do antigo (diferença dentro do acaso).
+- **Custo:** mediana de 2,7 a 3,0 s por pergunta (antes 2,0, noutra amostra), pela segunda chamada.
+- **Reprodução:** quando o código não calcula, o pedido é igual ao da `base`, mas a resposta difere em 18 de 295 (MuSiQue) e 15 de 241 (2Wiki). A causa não foi investigada.
+
+```
+python -X utf8 eval_reasoning.py run --split fresh --dataset musique 2wiki --configs base tools
+python -X utf8 -P analysis/tools_fix.py
+```
+
+O `combined` não mudou de comportamento (já fazia este recurso).
 
 ## Reprodução
 
-Commit `ea24f62`; versão do código (hash de `cortex/reasoning.py` e `cortex/fts.py`) `4a3d890a53`. `qwen3.5:4b` (`d8b0f5e9760c`), Ollama 0.40.19, Python 3.13.1, Ryzen 7 5700X, 16 GB, RX 6650 XT 8 GB. `temperature 0`, `seed 1`, `presence_penalty 1.5`, `num_ctx 8192`. Divisão com semente 20261203, estratificada por tipo (100 afinação, 300 guardadas). `max_df` desligado.
+Os números desta página reproduzem-se no commit `ea24f62` (o código mudou depois); versão do código (hash de `cortex/reasoning.py` e `cortex/fts.py`) `4a3d890a53`. `qwen3.5:4b` (`d8b0f5e9760c`), Ollama 0.40.19, Python 3.13.1, Ryzen 7 5700X, 16 GB, RX 6650 XT 8 GB. `temperature 0`, `seed 1`, `presence_penalty 1.5`, `num_ctx 8192`. Divisão com semente 20261203, estratificada por tipo (100 afinação, 300 guardadas). `max_df` desligado.
 
 | Ficheiro | Origem | SHA-256 |
 | --- | --- | --- |

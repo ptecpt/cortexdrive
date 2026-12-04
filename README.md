@@ -84,7 +84,7 @@ python test_reasoning_unit.py
 | `combined` (the engine) | 17.0% | 52.7% | 6.7 – 6.8 |
 | Same model given the right paragraphs | 55.3% | 63.0% | 0.5 |
 
-On MuSiQue the difference between one search and `combined` could be chance (p = 0.26). To rerun the evaluation, download the two datasets named in the report into `data/` and use `eval_reasoning.py`.
+On MuSiQue the difference between one search and `combined` could be chance (p = 0.26). To rerun the evaluation, download the two datasets named in the report into `data/` and use `eval_reasoning.py`. The numbers above are reproduced at commit `ea24f62`; the code has changed since.
 
 ## Limitations
 
