@@ -42,6 +42,23 @@ _PLAN = (
     "FINAL: <answer in as few words as possible, or yes/no>\n"
     "With no notes yet you must SEARCH. Never repeat a sub-question."
 )
+# Guarded planner (docs/superpowers/specs/2026-12-04-planeador-design.md): off by default
+_PLAN_GUARDED = _PLAN + (
+    " Each sub-question asks for exactly one relation of one entity. Use the exact name found in the notes. "
+    "Never ask a yes/no sub-question. Do not reply FINAL while any part of the question has not been looked up."
+)
+_NUDGE = (
+    "\nThat did not complete the question. Ask a different SEARCH: about one relation of an entity named in the "
+    "notes or in the question."
+)
+MAX_NUDGES = 2
+# shortcut: English only, like the evaluation data; add the other language's words before guarding it
+_YES_NO_QUESTION = re.compile(r"^(is|are|was|were|am|do|does|did|has|have|had|can|could|will|would|should)\b", re.I)
+_NO_FINDING = re.compile(
+    r"^(none|no|nowhere|n/a)?\.?$|^unknown|\b(not (mentioned|stated|provided|specified|found|given)|missing)\b"
+    r"|\bdo(es)? not (state|mention|say|specify|provide|contain)\b|\bno (information|mention)\b",
+    re.I,
+)
 _OPERATIONS = ["none", "earliest", "latest", "longest_span", "shortest_span", "same", "difference", "sum"]
 _OPERATION_HELP = (
     "operation: none (the answer is read directly); earliest / latest (which item has the earlier / later date, "
@@ -194,25 +211,50 @@ def oracle_think(question: str, ctx: Context) -> str:
     return _answer(ctx, question, ctx.gold, think=True, num_predict=THINK_BUDGET)
 
 
+def premature(question: str, final: str, last_answer: str, paragraphs: list[tuple[int, str]]) -> bool:
+    """A FINAL the planner should not have given yet."""
+    yes_no = _YES_NO_QUESTION.match(question.strip())
+    if normalize_text(final).strip() in ("yes", "no"):
+        return not yes_no
+    if not yes_no and _NO_FINDING.search(last_answer):
+        return True
+    return not supported(final, paragraphs)
+
+
 def _hops(
-    question: str, ctx: Context, keep: int, max_hops: int = 4
+    question: str, ctx: Context, keep: int, max_hops: int = 4, guard: bool = False
 ) -> tuple[str | None, list[str], dict[int, str]]:
-    """Search -> partial answer -> next search. Returns (early final answer, notes, kept paragraphs)."""
+    """Search -> partial answer -> next search. Returns (early final answer, notes, kept paragraphs).
+
+    With `guard`, a premature FINAL or a repeated sub-question gets the planner asked again, MAX_NUDGES times at most.
+    """
     notes: list[str] = []
     asked: set[str] = set()
     seen: dict[int, str] = {}
-    for _ in range(max_hops):
+    last, nudge, nudges = "", "", 0
+    while len(asked) < max_hops:
         noted = "\n".join(notes) or "(none)"
-        plan = ctx.llm(_PLAN, f"Question: {question}\nNotes:\n{noted}").strip()
+        system = _PLAN_GUARDED if guard else _PLAN
+        plan = ctx.llm(system, f"Question: {question}\nNotes:\n{noted}{nudge}").strip()
+        nudge = ""
+        may_nudge = guard and nudges < MAX_NUDGES
         if notes and plan.upper().startswith("FINAL:"):
-            return clean_answer(plan), notes, seen
+            final = clean_answer(plan)
+            if may_nudge and premature(question, final, last, list(seen.items())):
+                nudge, nudges = _NUDGE, nudges + 1
+                continue
+            return final, notes, seen
         sub = plan[7:].strip() if plan.upper().startswith("SEARCH:") else question
         if sub.lower() in asked:
+            if may_nudge:
+                nudge, nudges = _NUDGE, nudges + 1
+                continue
             break
         asked.add(sub.lower())
         hits = ctx.find(sub)
         seen.update(hits[:keep])
-        notes.append(f"- {sub} -> {_answer(ctx, sub, hits)}")
+        last = _answer(ctx, sub, hits)
+        notes.append(f"- {sub} -> {last}")
     return None, notes, seen
 
 

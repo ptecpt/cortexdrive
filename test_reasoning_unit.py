@@ -10,6 +10,7 @@ from cortex.fts import FtsArchive
 from cortex.reasoning import LLM, Context, add_initial_aliases, clean_answer, combined, compute, direction, exact, graph, parse_date, steps, supported, verify
 from eval_reasoning import abstained, all_found, versus, mcnemar_p, score, stratified_order
 from cortex.reasoning import tools
+from cortex.reasoning import _hops, premature
 
 # FTS5 archive: accented names stay whole, frequent words are skipped
 with tempfile.TemporaryDirectory() as tmp:
@@ -75,6 +76,43 @@ assert verify("Where was Ana born?", Context(fake("Faro", "Braga", "Braga"), sea
 
 ctx = Context(fake("SEARCH: Where was Ana born?", "Porto", "FINAL: Porto"), search, [])
 assert steps("Where was Ana born?", ctx) == "Porto"
+
+# Planner guard: which FINALs are premature
+assert premature("Where was Ana born?", "Porto", "None", paragraphs)  # empty last note
+assert premature("Where was Ana born?", "Porto", "No information provided", paragraphs)
+assert premature("Where was Ana born?", "Yes", "Porto", paragraphs)  # yes/no to a wh-question
+assert premature("Where was Ana born?", "Lisbon", "Porto", paragraphs)  # not in the paragraphs
+assert not premature("Where was Ana born?", "Porto", "Porto", paragraphs)
+assert not premature("Was Ana born in Faro?", "no", "No", paragraphs)  # "No" answers a yes/no question
+
+
+def hops(*replies, guard=True, question="Where was Ana born?"):
+    """(final, number of searches, planner prompts seen)."""
+    queue, asked, prompts = list(replies), [], []
+
+    def llm(system, user, **kw):
+        prompts.append((system, user))
+        return queue.pop(0)
+
+    final = _hops(question, Context(llm, lambda q, k: asked.append(q) or search(q, k), []), keep=5, guard=guard)[0]
+    assert not queue, queue
+    return final, len(asked), [u for sys_, u in prompts if "search engine" in sys_]
+
+
+# Off: unchanged, the FINAL after an empty note is accepted
+assert hops("SEARCH: a", "None", "FINAL: Faro", guard=False)[:2] == ("Faro", 1)
+# On: rejected, the planner is nudged once, and the nudge does not stick to later calls
+final, searches, plans = hops("SEARCH: a", "None", "FINAL: Faro", "SEARCH: b", "Porto", "FINAL: Porto")
+assert (final, searches) == ("Porto", 2)
+assert ["did not complete" in u for u in plans] == [False, False, True, False]
+# At most 2 nudges: the third premature FINAL is accepted
+assert hops("SEARCH: a", "None", "FINAL: x", "FINAL: x", "FINAL: x")[:2] == ("x", 1)
+# A repeated sub-question is nudged instead of ending the loop; without the guard it ends it
+assert hops("SEARCH: a", "Porto", "SEARCH: a", "SEARCH: b", "Porto", "FINAL: Porto")[:2] == ("Porto", 2)
+assert hops("SEARCH: a", "Porto", "SEARCH: a", guard=False)[:2] == (None, 1)
+assert hops("SEARCH: a", "Porto", "SEARCH: a", "SEARCH: a", "SEARCH: a")[:2] == (None, 1)
+# Never more than 4 searches, and a nudge does not use one up
+assert hops("SEARCH: a", "None", "FINAL: x", "SEARCH: b", "None", "SEARCH: c", "None", "SEARCH: d", "None")[:2] == (None, 4)
 
 # combined: search in steps, then code comparison over a clean context
 extraction = ('{"operation": "latest", "items": [{"label": "Ana", "value": "1950"},'

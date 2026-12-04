@@ -65,3 +65,30 @@ Rejeitar numa pergunta já certa não lhe tira parágrafos (a recuperação é a
 - 23/31 (subperguntas anotadas) não é alcançável só com isto: há falhas do FTS5 no primeiro salto e respostas intermédias erradas ("Italy" em vez de "Venice"), que o travão não apanha quando o texto as apoia.
 - Mudar `reasoning.py` muda o `code_version()`: os resultados antigos ficam fixados pela versão `4a3d890a53`.
 - Verbos auxiliares e frases de recusa são só em inglês, como os dados de avaliação; o motor em português não ganha com o travão.
+
+## Resultado (acrescentado depois da validação)
+
+**Critério não cumprido: 9/31 (eram precisos 10) e p = 0,125 (era preciso < 0,05).** Não se avança para as 100 sem nova decisão. Versão do código `77caf41601`, 283 s para as duas variantes.
+
+| 31 perguntas de 3 saltos | Atual | Com travão |
+| --- | --- | --- |
+| Todos os parágrafos | 4 | 9 |
+| Recuperação média | 50,5% | 58,1% |
+| Pesquisas por pergunta | 1,8 | 2,9 |
+| Parágrafos por pergunta | 8,5 | 11,7 |
+| Chamadas ao modelo | 4,6 | 7,5 |
+| Segundos por pergunta | 2,8 | 4,3 |
+| Maior prompt (tokens) | 1433 | 1432 |
+
+- Emparelhado: +6 / -1.
+- Com travão, as 22 falhadas acabam em: `FINAL` aceite 12, repetição 5, 4 pesquisas 5. O primeiro salto nunca recuperado é o 1.º em 6, o 2.º em 12 e o 3.º em 4.
+- Com `guard=False`, o novo `_hops` reproduz a recuperação registada nas 100 perguntas de afinação.
+- Exploratório, não decide: o texto do `FINAL` do planeador coincide com a resposta certa em 2 perguntas (atual) e 6 (travão); metade das 6 sem todos os parágrafos, por isso "todos os parágrafos" é uma medida exigente. O `combined` não usa este texto.
+
+Resultados pergunta a pergunta: `data/results/planner_tune3.jsonl`.
+
+## Segunda validação: 93 perguntas novas (fixada antes de correr, aprovada em 2026-12-04)
+
+- Amostra: as primeiras 93 perguntas de 3 parágrafos depois da posição 700 da ordem estratificada, fora de `tune`, `test` e `fresh`.
+- O travão e o `_PLAN` não mudam (versão `77caf41601`). Mesmas duas variantes, na mesma sessão, só recuperação, 1 s de pausa. Resultados em `data/results/planner_new3.jsonl`.
+- **Critério:** com travão, mais perguntas com todos os parágrafos do que o atual e McNemar exato emparelhado com p < 0,05.
