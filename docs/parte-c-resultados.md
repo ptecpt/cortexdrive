@@ -183,7 +183,7 @@ python -X utf8 eval_reasoning.py run --split test --dataset 2wiki --configs base
 python -X utf8 eval_reasoning.py report --split test
 ```
 
-Os resultados pergunta a pergunta, com as respostas em bruto, estão em `data/results/` (fora do git, só na worktree onde se correu). As análises por tipo, por caminho do cálculo, a comparação com pesquisa idêntica e a correção de Holm não vêm do `report`; saem destes scripts, corridos na raiz do repositório:
+Os resultados pergunta a pergunta, com as respostas em bruto, estão em `data/results/` (fora do git). As análises por tipo, por caminho do cálculo, a comparação com pesquisa idêntica e a correção de Holm não vêm do `report`; saem destes scripts, corridos na raiz do repositório:
 
 ```
 python -X utf8 -P analysis/by_type.py

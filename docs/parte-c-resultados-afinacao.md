@@ -72,4 +72,4 @@ Antes do orçamento, com 4096 tokens, o `think` ficou cortado em 13 de 20 pergun
 
 Os segundos são médias. Decisão: não juntar ao `combined` um recurso para as desistências, porque não desistia claramente mais que `steps`.
 
-Os resultados pergunta a pergunta estão em `data/results/` (fora do git, só nesta worktree).
+Os resultados pergunta a pergunta estão em `data/results/` (fora do git).
