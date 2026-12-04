@@ -4,7 +4,7 @@ Escrito em 2026-12-04, antes de haver resultados.
 
 ## Intenção
 
-No MuSiQue a pesquisa é um travão ([parte C](../../parte-c-resultados.md)). Saber se juntar embeddings locais ao FTS5 faz o motor encontrar mais vezes **todos** os parágrafos certos. Nas 100 perguntas de afinação, 83 dos 120 parágrafos em falta são encontrados pelo FTS5 quando recebe a subpergunta certa: o ganho possível dos embeddings é limitado, e o planeador é o passo seguinte seja qual for o resultado.
+No MuSiQue a pesquisa é um travão ([parte C](../parte-c-resultados.md)). Saber se juntar embeddings locais ao FTS5 faz o motor encontrar mais vezes **todos** os parágrafos certos. Nas 100 perguntas de afinação, 83 dos 120 parágrafos em falta são encontrados pelo FTS5 quando recebe a subpergunta certa: o ganho possível dos embeddings é limitado, e o planeador é o passo seguinte seja qual for o resultado.
 
 ## Fora do âmbito
 
@@ -26,7 +26,7 @@ Alterar `cortex/` ou o `main`, correr o `qwen3.5:4b`, usar as perguntas de teste
   - **principal:** as subperguntas que o `combined` já fez (linhas `SEARCH:` guardadas, versão `4a3d890a53`);
   - piso: a pergunta inteira;
   - teto (só MuSiQue): as subperguntas anotadas, com as respostas intermédias certas.
-- Dados lidos de `C:/cortexdrive/data` sem escrever na base; índices lexicais em memória.
+- Dados lidos de `data` sem escrever na base; índices lexicais em memória.
 - Autoverificação: A, com as subperguntas guardadas, tem de reproduzir pergunta a pergunta os parágrafos da corrida original.
 
 ## Critério para avançar para o modelo

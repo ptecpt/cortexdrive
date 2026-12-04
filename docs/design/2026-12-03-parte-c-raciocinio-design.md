@@ -1,6 +1,6 @@
 # Parte C: raciocínio do 4B sobre SQLite FTS5
 
-Aprovado pelo utilizador em 2026-12-03.
+Fixado em 2026-12-03.
 
 ## Objetivo
 
@@ -59,7 +59,7 @@ Depois da primeira medição em 20 perguntas de afinação:
 - **Coluna `abstain`:** conta também "not mentioned", "does not state", etc.
 - **Pausa de 1 s entre perguntas:** o PC desligou-se durante uma corrida longa.
 
-### Decisões antes das 300 perguntas (utilizador, 2026-12-03)
+### Decisões antes das 300 perguntas (2026-12-03)
 
 - **Pensamento:** não é medido nas 300; fica o que se mediu nas amostras de 20 (opção C).
 - **`combined`:** pesquisa em etapas (até 4 saltos, todos os parágrafos devolvidos), contexto limpo, comparação por código quando há o que comparar e, senão, resposta direta. A coluna de parágrafos certos conta só o que a síntese vê.

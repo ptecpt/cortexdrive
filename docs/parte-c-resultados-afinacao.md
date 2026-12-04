@@ -1,6 +1,6 @@
 # Parte C: resultados de afinação, fase 1 (2026-12-03)
 
-**Não são a prova final.** São 100 perguntas de afinação por conjunto, usadas para ajustar pedidos e código. Os resultados finais, nas 300 guardadas, estão em [parte-c-resultados.md](parte-c-resultados.md). Desenho e alterações: [2026-12-03-parte-c-raciocinio-design.md](superpowers/specs/2026-12-03-parte-c-raciocinio-design.md).
+**Não são a prova final.** São 100 perguntas de afinação por conjunto, usadas para ajustar pedidos e código. Os resultados finais, nas 300 guardadas, estão em [parte-c-resultados.md](parte-c-resultados.md). Desenho e alterações: [2026-12-03-parte-c-raciocinio-design.md](design/2026-12-03-parte-c-raciocinio-design.md).
 
 ## Reprodução
 

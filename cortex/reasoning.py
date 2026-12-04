@@ -42,7 +42,7 @@ _PLAN = (
     "FINAL: <answer in as few words as possible, or yes/no>\n"
     "With no notes yet you must SEARCH. Never repeat a sub-question."
 )
-# Guarded planner (docs/superpowers/specs/2026-12-04-planeador-design.md): off by default
+# Guarded planner (docs/design/2026-12-04-planeador-design.md): off by default
 _PLAN_GUARDED = _PLAN + (
     " Each sub-question asks for exactly one relation of one entity. Use the exact name found in the notes. "
     "Never ask a yes/no sub-question. Do not reply FINAL while any part of the question has not been looked up."

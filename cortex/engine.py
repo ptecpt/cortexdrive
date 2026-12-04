@@ -1,7 +1,7 @@
 """CortexEngine: a SQLite FTS5 archive (knowledge) plus the guarded `combined` reasoning loop (small local model).
 
 `combined` is the configuration measured in docs/parte-c-resultados.md; the engine runs it with the planner guard
-(docs/superpowers/specs/2026-12-04-planeador-design.md).
+(docs/design/2026-12-04-planeador-design.md).
 """
 
 from __future__ import annotations

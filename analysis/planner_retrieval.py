@@ -1,9 +1,9 @@
 """Planner with and without the guard on 3-hop questions, retrieval only (no final synthesis).
 
-Design: docs/superpowers/specs/2026-12-04-planeador-design.md
+Design: docs/design/2026-12-04-planeador-design.md
 
-    python analysis/planner_retrieval.py C:/cortexdrive/data tune   # the 31 of the tune split
-    python analysis/planner_retrieval.py C:/cortexdrive/data new    # 93 outside every split
+    python analysis/planner_retrieval.py data tune   # the 31 of the tune split
+    python analysis/planner_retrieval.py data new    # 93 outside every split
 """
 
 import json

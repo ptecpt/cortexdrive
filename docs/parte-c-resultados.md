@@ -1,6 +1,6 @@
 # Parte C: resultados nas 300 perguntas guardadas (2026-12-03)
 
-`qwen3.5:4b` local sobre SQLite FTS5. Cada configuração correu uma vez em 300 perguntas por conjunto, nunca usadas para afinar, com o código congelado. Desenho: [2026-12-03-parte-c-raciocinio-design.md](superpowers/specs/2026-12-03-parte-c-raciocinio-design.md). Afinação: [parte-c-resultados-afinacao.md](parte-c-resultados-afinacao.md).
+`qwen3.5:4b` local sobre SQLite FTS5. Cada configuração correu uma vez em 300 perguntas por conjunto, nunca usadas para afinar, com o código congelado. Desenho: [2026-12-03-parte-c-raciocinio-design.md](design/2026-12-03-parte-c-raciocinio-design.md). Afinação: [parte-c-resultados-afinacao.md](parte-c-resultados-afinacao.md).
 
 ## Resposta curta
 
@@ -94,7 +94,7 @@ No MuSiQue quase não há nada para comparar: o código só atuou em 4 respostas
 
 ## Pensamento (`think`)
 
-Não foi medido nas 300 (decisão do utilizador). Só há amostras pequenas de afinação:
+Não foi medido nas 300 (decidiu-se não o fazer). Só há amostras pequenas de afinação:
 
 - Com 4096 tokens, `think` ficou cortado em 13 de 20 perguntas.
 - Em 20 perguntas, `think` e `oracle_think` nunca ficaram acima das versões sem pensamento (MuSiQue `think` 10% contra `base` 10%, `oracle_think` 20% contra `oracle` 20%; 2Wiki 30 contra 40% e 70 contra 70%), a cerca de 46 a 57 s por pergunta no MuSiQue.
@@ -138,7 +138,7 @@ A proximidade entre alguns destes números e os nossos **não indica paridade**:
 
 ## Fase 2 (feita depois destas medições)
 
-O motor passou a usar `combined` sobre `cortex/fts.py` e o armazenamento antigo foi removido ([desenho](superpowers/specs/2026-12-03-motor-fts5-design.md)). Continua por tratar a pesquisa (no MuSiQue só 87 de 300 perguntas têm todos os parágrafos certos mesmo em várias etapas); que a pesquisa semântica resolva isso é uma hipótese por testar.
+O motor passou a usar `combined` sobre `cortex/fts.py` e o armazenamento antigo foi removido ([desenho](design/2026-12-03-motor-fts5-design.md)). Continua por tratar a pesquisa (no MuSiQue só 87 de 300 perguntas têm todos os parágrafos certos mesmo em várias etapas); que a pesquisa semântica resolva isso é uma hipótese por testar.
 
 ## Correção do `tools` (300 perguntas novas)
 

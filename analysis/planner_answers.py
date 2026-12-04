@@ -1,8 +1,8 @@
 """`combined` against `combined_guard` with the final answer, tune split, both datasets, paired by question.
 
-Design: docs/superpowers/specs/2026-12-04-planeador-design.md
+Design: docs/design/2026-12-04-planeador-design.md
 
-    python analysis/planner_answers.py C:/cortexdrive/data
+    python analysis/planner_answers.py data
 """
 
 import statistics

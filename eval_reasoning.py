@@ -1,6 +1,6 @@
 """Evaluation of the 4B model's reasoning on real multi-hop questions over SQLite FTS5.
 
-Design: docs/superpowers/specs/2026-12-03-parte-c-raciocinio-design.md
+Design: docs/design/2026-12-03-parte-c-raciocinio-design.md
 
     python eval_reasoning.py retrieval                       # recall per max_df, tune split, no model
     python eval_reasoning.py run --split tune --limit 10     # timing sample

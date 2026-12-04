@@ -1,10 +1,10 @@
 # Motor sobre SQLite FTS5 (fase 2 da Parte C)
 
-Aprovado pelo utilizador em 2026-12-03.
+Fixado em 2026-12-03.
 
 ## Intenção
 
-O motor passa a usar o que foi medido na [Parte C](../../parte-c-resultados.md): arquivo `cortex/fts.py` e o modo `combined`. O armazenamento próprio sai. Corrige-se o `tools` nas comparações entre realizadores (31% contra 57% da `base`).
+O motor passa a usar o que foi medido na [Parte C](../parte-c-resultados.md): arquivo `cortex/fts.py` e o modo `combined`. O armazenamento próprio sai. Corrige-se o `tools` nas comparações entre realizadores (31% contra 57% da `base`).
 
 **Não é objetivo:** esquecimento, sono, pesquisa semântica, respostas noutras línguas, afinar pedidos.
 **Seria um falhanço:** o motor responder de forma diferente do que foi medido; apresentar a correção como ganho com base nas perguntas que a revelaram.

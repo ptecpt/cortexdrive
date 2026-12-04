@@ -1,8 +1,8 @@
 """Retrieval only, tune split: FTS5 against FTS5 + local embeddings. No generation model is called.
 
-Design: docs/superpowers/specs/2026-12-04-pesquisa-hibrida-design.md
+Design: docs/design/2026-12-04-pesquisa-hibrida-design.md
 
-    python analysis/hybrid_retrieval.py C:/cortexdrive/data <vector cache folder>
+    python analysis/hybrid_retrieval.py data <vector cache folder>
 """
 
 import json

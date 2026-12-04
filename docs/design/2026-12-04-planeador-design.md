@@ -193,9 +193,9 @@ O travão continua desligado no motor. O ganho de EM não é significativo em ne
 | 5. Cortes com a extração nova | cumprido: nenhum (a antiga cortou 1 no MuSiQue) |
 | 6. Maior prompt | cumprido: 4443 de 4500, margem pequena, igual nos dois braços |
 
-Pela regra fixada, o resultado é: travão ligado por omissão e integração no `main`, depois de o utilizador confirmar. A validação usou `num_ctx` 8192 (o motor usa 6144) e só perguntas em inglês.
+Pela regra fixada, o resultado é: travão ligado por omissão e integração no `main`. A validação usou `num_ctx` 8192 (o motor usa 6144) e só perguntas em inglês.
 
-## Travão ligado no motor (confirmado pelo utilizador, 2026-12-04)
+## Travão ligado no motor (2026-12-04)
 
 - `cortex/engine.py` chama `combined(..., guard=True)`. O valor por omissão de `combined` em `reasoning.py` continua `False`: o braço `combined` da avaliação não tem travão. A correção da extração fica em `combined`; para o comportamento anterior a ela, usar `fe2b3c0`.
 - O travão passa a reconhecer português: `sim`/`não`, perguntas de sim ou não (verbos como é/foi/tem/há, ou frase começada por artigo sem palavra interrogativa) e frases de "não encontrado" (`não encontrado`, `informação não encontrada`, `sem informação`, `desconhecido`, `não se sabe`, etc.).

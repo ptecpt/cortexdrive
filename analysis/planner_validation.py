@@ -1,9 +1,9 @@
 """Guard and extraction fix on questions never used before, in resumable blocks of 100.
 
-Design: docs/superpowers/specs/2026-12-04-planeador-design.md
+Design: docs/design/2026-12-04-planeador-design.md
 
-    python analysis/planner_validation.py C:/cortexdrive/data          # run (or resume), then report
-    python analysis/planner_validation.py C:/cortexdrive/data smoke DIR   # 2 tune questions per set, results in DIR
+    python analysis/planner_validation.py data          # run (or resume), then report
+    python analysis/planner_validation.py data smoke DIR   # 2 tune questions per set, results in DIR
 """
 
 import hashlib
