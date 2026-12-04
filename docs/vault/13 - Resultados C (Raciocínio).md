@@ -56,4 +56,4 @@ MuSiQue-Ans dev (CC BY 4.0) e 2WikiMultihopQA dev (Apache-2.0), em `data/` fora 
 
 ## Falta
 
-- Melhorar a pesquisa (no MuSiQue só 87 de 300 perguntas ficam com todos os parágrafos certos). Se a pesquisa semântica ajuda é uma hipótese por testar.
+- Melhorar a pesquisa (no MuSiQue só 87 de 300 perguntas ficam com todos os parágrafos certos). A pesquisa híbrida foi testada e descartada (2026-12-04): ver [[14 - Pesquisa Híbrida]].
