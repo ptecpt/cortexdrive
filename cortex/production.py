@@ -1,0 +1,189 @@
+"""Production path: the model reads the language, code checks structured contracts and does exact arithmetic.
+
+Design: docs/design/2026-12-04-limpeza-regras-design.md. No word lists and no regexes over the question or the
+answers. `reasoning.combined` stays as the measured evaluation path.
+"""
+
+from __future__ import annotations
+
+import re
+
+from cortex.reasoning import (
+    _EXTRACT_TOKENS, _GROUNDED, _NUDGE, _PLAN_GUARDED, MAX_NUDGES, Context, _json, _prompt, _schema, _text, clean_answer,
+)
+from cortex.text import normalize_text
+
+_RULES = (
+    "Answer the question using only the paragraphs given, in as few words as possible, with no explanation. "
+    "You may combine facts from several paragraphs. For yes/no questions answer yes or no. "
+)
+_SUB = _RULES + "found: true when the paragraphs give the answer, false when they do not state it."
+_FINAL = _RULES + "found: false when the paragraphs do not give the answer; never guess."
+# `answer` first: asked for `found` first, the model said false and then wrote the right answer anyway
+_ANSWER = _schema({"answer": _text(200), "found": {"type": "boolean"}})
+_TOOLS = (
+    "Extract from the paragraphs the values needed to answer the question. A program, not you, will compare dates "
+    "and do arithmetic.\n"
+    "operation: none (the answer is read directly); earliest / latest (which item has the earlier / later date); "
+    "longest_span / shortest_span (who lived or lasted longer / shorter); same (yes/no: do the items have the same "
+    "value); difference; sum.\n"
+    "For each option the question compares add one item. label: the option's name as written in the question, never "
+    "an intermediate entity (when comparing films by their director's birth, the labels are the films). "
+    "date: the date being compared, as year, month, day, with null for the parts not stated and a negative year "
+    "before Christ; for lifespans date is the start and end_date the end. When only the year is stated, date is still "
+    "filled in: that year, with month null and day null. number: the quantity for difference or sum, "
+    "written without thousands separators (one thousand five hundred is 1500). value: the text being compared for "
+    "same, in the same words for equal things. Use null for anything the paragraphs do not state. Never guess."
+)
+_PART = {"type": ["integer", "null"]}
+_DATE = {"anyOf": [_schema({"year": _PART, "month": _PART, "day": _PART}), {"type": "null"}]}
+# The largest JSON allowed, all digits, is about 1,350 tokens (below _EXTRACT_TOKENS).
+# shortcut: as in the evaluation, more than 6 options are cut to 6. Integers have no schema bound: a cut reply is
+# unparsable and falls back to a direct answer.
+_EXTRACTION = _schema(
+    {
+        "operation": {"type": "string", "enum": ["none", "earliest", "latest", "longest_span", "shortest_span",
+                                                 "same", "difference", "sum"]},
+        "items": {
+            "type": "array",
+            "maxItems": 6,
+            "items": _schema({"label": _text(80), "value": {"anyOf": [_text(30), {"type": "null"}]},
+                              "date": _DATE, "end_date": _DATE, "number": {"type": ["number", "null"]}}),
+        },
+    }
+)
+_DIRECTION = (
+    "A question asks to pick one of several things by comparing their dates. Say whether the thing it asks for is the "
+    "one with the EARLIER date or the LATER date. Older, born first, died first, released first: earlier. Younger, born "
+    "later, released more recently: later. Words inside names and titles do not count. "
+    "asks:first, in a few words, what the question asks about the dates. wanted: then, earlier or later."
+)
+# `asks` first: choosing straight away, the model read "younger" and "died later" as earlier
+_WANTED = _schema({"asks": _text(80), "wanted": {"type": "string", "enum": ["earlier", "later"]}})
+
+
+def written(answer: str, paragraphs: list[tuple[int, str]]) -> bool:
+    """The answer is literally in the paragraphs, whatever the language."""
+    needle = normalize_text(answer).strip()
+    text = normalize_text(" ".join(t for _, t in paragraphs))
+    return bool(needle) and re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", text) is not None
+
+
+def _found(ctx: Context, system: str, question: str, paragraphs: list[tuple[int, str]]) -> str | None:
+    """The model's answer, or None when it says the paragraphs do not give one."""
+    data = _json(ctx.llm(system, _prompt(question, paragraphs), schema=_ANSWER, num_predict=400))
+    text = str(data.get("answer") or "").strip().rstrip(".")
+    return text if data.get("found") is True and text else None
+
+
+def _hops(question: str, ctx: Context, max_hops: int = 4) -> list[tuple[int, str]]:
+    """Guarded search -> partial answer -> next search. Returns every paragraph the searches returned."""
+    notes: list[str] = []
+    asked: set[str] = set()
+    seen: dict[int, str] = {}
+    last, nudge, nudges = None, "", 0
+    while len(asked) < max_hops:
+        noted = "\n".join(notes) or "(none)"
+        plan = ctx.llm(_PLAN_GUARDED, f"Question: {question}\nNotes:\n{noted}{nudge}").strip()
+        nudge = ""
+        if notes and plan.upper().startswith("FINAL:"):  # the protocol the planner prompt defines
+            final = (plan[6:].replace("*", "").strip().splitlines() or [""])[-1].strip().strip('"').rstrip(".")
+            if nudges < MAX_NUDGES and (last is None or not written(final, list(seen.items()))):
+                nudge, nudges = _NUDGE, nudges + 1
+                continue
+            break
+        sub = plan[7:].strip() if plan.upper().startswith("SEARCH:") else question
+        if sub.lower() in asked:
+            if nudges < MAX_NUDGES:
+                nudge, nudges = _NUDGE, nudges + 1
+                continue
+            break
+        asked.add(sub.lower())
+        hits = ctx.find(sub)
+        seen.update(hits)
+        last = _found(ctx, _SUB, sub, hits)
+        notes.append(f"- {sub} -> {'not found' if last is None else last}")
+    return list(seen.items())
+
+
+def _date(value: object) -> tuple[int, int, int] | None:
+    """(year, month, day), 0 for an unstated month or day; None without a year or with a part out of range."""
+    if not isinstance(value, dict) or type(value.get("year")) is not int:
+        return None
+    parts = [value["year"]]
+    for key, top in (("month", 12), ("day", 31)):
+        part = value.get(key)
+        if part is not None and (type(part) is not int or not 1 <= part <= top):
+            return None
+        parts.append(part or 0)
+    return parts[0], parts[1], parts[2]
+
+
+def _number(value: object) -> float | None:
+    return value if type(value) in (int, float) else None
+
+
+def _string(value: object) -> str | None:
+    return normalize_text(value).strip() or None if isinstance(value, str) else None
+
+
+# operation -> (field it needs, reader)
+_NEEDS = {
+    "earliest": [("date", _date)], "latest": [("date", _date)],
+    "longest_span": [("date", _date), ("end_date", _date)], "shortest_span": [("date", _date), ("end_date", _date)],
+    "difference": [("number", _number)], "sum": [("number", _number)], "same": [("value", _string)],
+}
+
+
+def compute(operation: str, items: list[dict]) -> str | None:
+    """Exact comparison or arithmetic; None unless at least two options have everything the operation needs."""
+    need = _NEEDS.get(operation)
+    if not need or len(items) < 2:
+        return None
+    rows = [[read(i.get(key)) for key, read in need] for i in items]
+    if any(v is None for row in rows for v in row):
+        return None  # a comparison with a missing option is a guess
+    labels = [str(i.get("label", "")) for i in items]
+    if operation == "same":
+        return "yes" if len({row[0] for row in rows}) == 1 else "no"
+    if operation in ("difference", "sum"):
+        total = abs(rows[0][0] - rows[1][0]) if operation == "difference" else sum(row[0] for row in rows)
+        return f"{total:.12g}"
+    if operation.endswith("_span"):
+        keys = [(e[0] - s[0]) + (e[1] - s[1]) / 12 + (e[2] - s[2]) / 365 for s, e in rows]
+    else:
+        keys = [row[0] for row in rows]
+    pick = min if operation in ("earliest", "shortest_span") else max
+    return pick(zip(keys, labels))[1]
+
+
+def _compare(question: str, ctx: Context, paragraphs: list[tuple[int, str]]) -> str | None:
+    data = _json(ctx.llm(_TOOLS, _prompt(question, paragraphs), schema=_EXTRACTION, num_predict=_EXTRACT_TOKENS))
+    operation = data.get("operation", "none")
+    items = [i for i in data.get("items") or [] if isinstance(i, dict)]
+    if operation in ("earliest", "latest") and compute(operation, items):
+        operation = wanted(question, ctx, operation)
+    return compute(operation, items)
+
+
+def wanted(question: str, ctx: Context, operation: str) -> str:
+    """A separate call for the direction: the extracting model kept picking `earliest` for "younger"."""
+    # No presence penalty: it may push the model off words the question already used ("later")
+    reply = _json(ctx.llm(_DIRECTION, f"Question: {question}", schema=_WANTED, num_predict=120,
+                          presence_penalty=0.0)).get("wanted")
+    return {"earlier": "earliest", "later": "latest"}.get(reply, operation)
+
+
+def answer(question: str, ctx: Context, abstain: bool = True) -> str | None:
+    """The answer, or None when the paragraphs found do not give one.
+
+    abstain=False keeps the evaluation's final prompt, which forbids abstaining: for measuring the cleanup only.
+    """
+    paragraphs = _hops(question, ctx)
+    ctx.retrieved = {i for i, _ in paragraphs}
+    computed = _compare(question, ctx, paragraphs)
+    if computed:
+        return computed
+    if abstain:
+        return _found(ctx, _FINAL, question, paragraphs)
+    return clean_answer(ctx.llm(_GROUNDED, _prompt(question, paragraphs)))

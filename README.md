@@ -77,6 +77,7 @@ question ─► search ─► partial answer ─► next search ... ─► all p
 | `cortex/fts.py` | The archive: SQLite FTS5 with BM25 ranking. |
 | `cortex/reasoning.py` | The reasoning configurations; the engine uses `combined` with the planner guard. |
 | `cortex/engine.py` | `CortexEngine`: load knowledge, learn, ask. |
+| `cortex/production.py` | Experimental path without language rules, able to abstain. Not used by the engine. |
 
 An earlier version had its own on-disk format (cell addressing by salient words). It was not clearly better than SQLite and used about eleven times more disk, so it was removed; it remains in the git history.
 
@@ -87,6 +88,7 @@ No Ollama needed:
 ```bash
 python test_engine_unit.py
 python test_reasoning_unit.py
+python test_production_unit.py
 ```
 
 Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.

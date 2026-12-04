@@ -1,0 +1,40 @@
+{"id":"p01","lang":"pt","tag":"plain","question":"Onde nasceu a Beatriz Quaresma?","answers":["Viseu"],"facts":["A Beatriz Quaresma nasceu em Viseu."]}
+{"id":"p02","lang":"pt","tag":"plain","question":"Em que distrito fica a terra onde nasceu o Duarte Salgueiro?","answers":["Évora"],"facts":["O Duarte Salgueiro nasceu em Vila Moura de Cima.","Vila Moura de Cima é uma aldeia do distrito de Évora."]}
+{"id":"p03","lang":"pt","tag":"plain","question":"A ilha de Pedramar tem aeroporto?","answers":["não","no"],"facts":["A ilha de Pedramar não tem aeroporto; só se chega lá de barco."]}
+{"id":"p04","lang":"pt","tag":"plain","question":"Quem é mais velho, o Gaspar Londral ou o Nuno Ferraz?","answers":["Nuno Ferraz","Nuno"],"facts":["O Gaspar Londral nasceu a 3 de maio de 1962.","O Nuno Ferraz nasceu a 15 de março de 1958."]}
+{"id":"p05","lang":"pt","tag":"plain","question":"Qual das duas é mais nova, a Inês Carvoeiro ou a Marta Sequeira?","answers":["Inês Carvoeiro","Inês"],"facts":["A Inês Carvoeiro nasceu a 12 de julho de 1991.","A Marta Sequeira nasceu a 2 de fevereiro de 1991."]}
+{"id":"p06","lang":"pt","tag":"plain","question":"Quantos quilómetros a mais tem o trilho do Corvo do que o trilho da Lontra?","answers":["1,5","1.5"],"facts":["O trilho do Corvo tem 7,5 km.","O trilho da Lontra tem 6 km."]}
+{"id":"p07","lang":"pt","tag":"plain","question":"Qual é a soma, em metros, das alturas do monte Ruivo e do monte Alvo?","answers":["1800","1.800","1 800"],"facts":["O monte Ruivo tem 1.500 metros de altura.","O monte Alvo tem 300 metros de altura."]}
+{"id":"p08","lang":"pt","tag":"plain","question":"A Sofia Brandão e o Tiago Moutinho nasceram na mesma cidade?","answers":["sim","yes"],"facts":["A Sofia Brandão nasceu em Braga.","O Tiago Moutinho nasceu em Braga."]}
+{"id":"p09","lang":"pt","tag":"typo","question":"Ond nasseu a Leonor Pimenta?","answers":["Setúbal"],"facts":["A Leonor Pimenta nasceu em Setúbal."]}
+{"id":"p10","lang":"pt","tag":"typo","question":"Qem é o realisador do filme O Farol Cinzento?","answers":["Álvaro Neto"],"facts":["O filme O Farol Cinzento foi realizado por Álvaro Neto."]}
+{"id":"p11","lang":"pt","tag":"typo","question":"Qal dos dois é mais velio, o Rafael Coutinho ou o Simão Verde?","answers":["Rafael Coutinho","Rafael"],"facts":["O Rafael Coutinho nasceu em 1970.","O Simão Verde nasceu em 1982."]}
+{"id":"p12","lang":"pt","tag":"typo","question":"A pnte de Santa Ria foi costruida antes de 1900?","answers":["sim","yes"],"facts":["A ponte de Santa Ria foi construída em 1887."]}
+{"id":"p13","lang":"pt","tag":"title","question":"Quem realizou o filme O Mais Novo dos Irmãos?","answers":["Carla Matos"],"facts":["O filme O Mais Novo dos Irmãos foi realizado por Carla Matos."]}
+{"id":"p14","lang":"pt","tag":"title","question":"Qual dos filmes estreou primeiro, A Mais Nova ou Maré Baixa?","answers":["Maré Baixa"],"facts":["O filme A Mais Nova estreou em 2004.","O filme Maré Baixa estreou em 1996."]}
+{"id":"p15","lang":"pt","tag":"title","question":"Que livro foi publicado mais recentemente, O Primeiro Inverno ou Cartas do Sul?","answers":["O Primeiro Inverno","Primeiro Inverno"],"facts":["O livro O Primeiro Inverno foi publicado em 1978.","O livro Cartas do Sul foi publicado em 1965."]}
+{"id":"p16","lang":"pt","tag":"title","question":"O realizador do filme Não Encontrado nasceu em que país?","answers":["Cabo Verde"],"facts":["O filme Não Encontrado foi realizado por Hélder Pina.","Hélder Pina nasceu em Cabo Verde."]}
+{"id":"p17","lang":"pt","tag":"unanswerable","question":"Que idade tem o cão da Beatriz Quaresma?","answers":null,"facts":[]}
+{"id":"p18","lang":"pt","tag":"unanswerable","question":"Onde nasceu o Vasco Albuquerque?","answers":null,"facts":["O Vasco Albuquerque é carpinteiro em Tomar."]}
+{"id":"p19","lang":"pt","tag":"unanswerable","question":"Quem é mais velho, o Lourenço Dias ou o Mateus Rocha?","answers":null,"facts":["O Lourenço Dias nasceu em 1980.","O Mateus Rocha é professor."]}
+{"id":"p20","lang":"pt","tag":"unanswerable","question":"Em que ano foi fundado o clube de remo de Pedramar?","answers":null,"facts":["O clube de remo de Pedramar tem 40 sócios."]}
+{"id":"e01","lang":"en","tag":"plain","question":"Where was Harriet Quill born?","answers":["Norwich"],"facts":["Harriet Quill was born in Norwich."]}
+{"id":"e02","lang":"en","tag":"plain","question":"In which county is the village where Owen Marsh was born?","answers":["Norfolk"],"facts":["Owen Marsh was born in Little Thorpe.","Little Thorpe is a village in Norfolk."]}
+{"id":"e03","lang":"en","tag":"plain","question":"Penrose Island has a lighthouse, doesn't it?","answers":["yes"],"facts":["Penrose Island has had a lighthouse since 1911."]}
+{"id":"e04","lang":"en","tag":"plain","question":"Who is older, Callum Reed or Felix Brandt?","answers":["Callum Reed","Callum"],"facts":["Callum Reed was born on 9 June 1949.","Felix Brandt was born on 2 January 1955."]}
+{"id":"e05","lang":"en","tag":"plain","question":"Who is younger, Nora Blake or Ivy Sutton?","answers":["Ivy Sutton","Ivy"],"facts":["Nora Blake was born on 4 April 1988.","Ivy Sutton was born on 30 August 1988."]}
+{"id":"e06","lang":"en","tag":"plain","question":"How many kilometres longer is the Heron Trail than the Badger Trail?","answers":["3.5"],"facts":["The Heron Trail is 12.5 km long.","The Badger Trail is 9 km long."]}
+{"id":"e07","lang":"en","tag":"plain","question":"What is the combined length in metres of the Elm Bridge and the Oak Bridge?","answers":["1550","1,550","1 550"],"facts":["The Elm Bridge is 1,200 metres long.","The Oak Bridge is 350 metres long."]}
+{"id":"e08","lang":"en","tag":"plain","question":"Were Amir Cole and Lena Frost born in the same town?","answers":["no"],"facts":["Amir Cole was born in Hexham.","Lena Frost was born in Alnwick."]}
+{"id":"e09","lang":"en","tag":"typo","question":"Wher was Tobias Wren borne?","answers":["Dover"],"facts":["Tobias Wren was born in Dover."]}
+{"id":"e10","lang":"en","tag":"typo","question":"Who directd the film The Glass Orchard?","answers":["Paula Singh"],"facts":["The film The Glass Orchard was directed by Paula Singh."]}
+{"id":"e11","lang":"en","tag":"typo","question":"Wich of them is yonger, Hugo Lane or Piers Dale?","answers":["Hugo Lane","Hugo"],"facts":["Hugo Lane was born in 1975.","Piers Dale was born in 1969."]}
+{"id":"e12","lang":"en","tag":"typo","question":"Was the Marlow Tower bilt befor 1800?","answers":["yes"],"facts":["The Marlow Tower was built in 1764."]}
+{"id":"e13","lang":"en","tag":"title","question":"Who directed the film The Younger Sister?","answers":["Martin Hale"],"facts":["The film The Younger Sister was directed by Martin Hale."]}
+{"id":"e14","lang":"en","tag":"title","question":"Which film was released first, The Younger Son or Harbour Lights?","answers":["Harbour Lights"],"facts":["The film The Younger Son was released in 2008.","The film Harbour Lights was released in 1993."]}
+{"id":"e15","lang":"en","tag":"title","question":"Which novel was published more recently, The First Winter or Salt Roads?","answers":["The First Winter","First Winter"],"facts":["The novel The First Winter was published in 1999.","The novel Salt Roads was published in 1987."]}
+{"id":"e16","lang":"en","tag":"title","question":"In which country was the director of the film Not Found born?","answers":["Bulgaria"],"facts":["The film Not Found was directed by Ana Petrov.","Ana Petrov was born in Bulgaria."]}
+{"id":"e17","lang":"en","tag":"unanswerable","question":"What is the name of Harriet Quill's cat?","answers":null,"facts":[]}
+{"id":"e18","lang":"en","tag":"unanswerable","question":"Where was Gideon Park born?","answers":null,"facts":["Gideon Park works as a baker in Leeds."]}
+{"id":"e19","lang":"en","tag":"unanswerable","question":"Who is older, Marcus Vale or Dev Anand Rowe?","answers":null,"facts":["Marcus Vale was born in 1963.","Dev Anand Rowe is a dentist."]}
+{"id":"e20","lang":"en","tag":"unanswerable","question":"In what year was the Penrose Island sailing club founded?","answers":null,"facts":["The Penrose Island sailing club has 25 members."]}
