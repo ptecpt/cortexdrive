@@ -108,3 +108,33 @@ Resultados pergunta a pergunta: `data/results/planner_tune3.jsonl`.
 | Maior prompt (tokens) | 1432 | 1483 |
 
 Emparelhado: +19 / -3, McNemar p = 0,001. Só mede recuperação: a resposta final, os saltos 2 e 4 e o 2Wiki continuam por medir. O ganho junta o texto novo do `_PLAN` e o travão em código, sem separar os dois.
+
+## Verificação com resposta final (fixada antes de correr, aprovada em 2026-12-04)
+
+- `combined` contra `combined_guard` (o mesmo com `guard=True`) nas 100 de afinação do MuSiQue e do 2Wiki, mesmo código, mesma sessão. 1 s entre perguntas, 3 minutos antes de cada bloco.
+- Resultados em `data/results/guard/`, sem tocar nos ficheiros anteriores. Script: `analysis/planner_answers.py`.
+- **Barras, em cada conjunto:** respostas certas (exatas) não abaixo do `combined`; número de perguntas de 2 parágrafos com todos encontrados não abaixo do `combined` (as perdas pergunta a pergunta são também reportadas); nenhuma resposta cortada; maior prompt até 4500 tokens.
+- É uma verificação de segurança, não uma confirmação: parte destas perguntas serviu para desenhar o travão.
+
+### Resultado com resposta final (acrescentado depois)
+
+**Barras não cumpridas:** falhou "nenhuma resposta cortada" no 2Wiki. As outras sete passaram. Versão `6d52f8b45f`.
+
+| 100 de afinação | 2Wiki atual | 2Wiki travão | MuSiQue atual | MuSiQue travão |
+| --- | --- | --- | --- | --- |
+| Respostas certas (EM) | 53 | 55 | 15 | 21 |
+| F1 | 58,8 | 62,5 | 25,3 | 34,7 |
+| Recuperação média | 88,5% | 91,8% | 59,7% | 66,8% |
+| 2 parágrafos, todos encontrados | 61/78 | 68/78 | 30/52 | 34/52 |
+| 3 parágrafos, todos encontrados | - | - | 4/31 | 9/31 |
+| 4 parágrafos, todos encontrados | 15/22 | 14/22 | 2/17 | 1/17 |
+| Chamadas ao modelo | 7,1 | 8,0 | 6,6 | 8,9 |
+| Segundos (mediana) | 6,7 | 7,6 | 6,7 | 8,5 |
+| Maior prompt (tokens) | 3161 | 3161 | 2460 | 3283 |
+| Respostas cortadas | 0 | 1 | 0 | 0 |
+
+Emparelhado (ganhos/perdas): EM +3/-1 (p = 0,625) no 2Wiki e +10/-4 (p = 0,180) no MuSiQue. Todos os parágrafos +8/-2 (p = 0,109) e +12/-4 (p = 0,077). Perguntas de 2 parágrafos +7/-0 (p = 0,016) e +6/-2 (p = 0,289).
+
+A resposta cortada (`2e612b41089c11ebbd78ac1f6bf848b6`): o corte foi na extração dos valores (`_extract`, comum às duas variantes, limite de 400 tokens). Faltava uma data de morte e o modelo escreveu o raciocínio no campo `value` até ao limite. A resposta de recurso estava certa, mas o harness conta zero quando há corte. O travão em código não atuou nessa pergunta; as sub-perguntas só mudaram ligeiramente de redação e as sub-respostas foram iguais, por isso não se pode atribuir o corte ao texto de `_PLAN_GUARDED`. O `combined` falhou a mesma pergunta. Cortes anteriores do `combined`: 1 em 800 respostas registadas.
+
+O travão continua desligado no motor. O ganho de EM não é significativo em nenhum dos conjuntos.

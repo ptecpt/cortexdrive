@@ -10,7 +10,7 @@ from cortex.fts import FtsArchive
 from cortex.reasoning import LLM, Context, add_initial_aliases, clean_answer, combined, compute, direction, exact, graph, parse_date, steps, supported, verify
 from eval_reasoning import abstained, all_found, versus, mcnemar_p, score, stratified_order
 from cortex.reasoning import tools
-from cortex.reasoning import _hops, premature
+from cortex.reasoning import CONFIGS, _hops, premature
 
 # FTS5 archive: accented names stay whole, frequent words are skipped
 with tempfile.TemporaryDirectory() as tmp:
@@ -123,6 +123,11 @@ assert combined("Who is younger, Ana or Rui?", ctx) == "Rui" and ctx.retrieved =
 nothing = '{"operation": "none", "items": [], "answer": ""}'
 ctx = Context(fake("SEARCH: Where was Ana born?", "Porto", "FINAL: x", nothing, "Porto"), search, [])
 assert combined("Where was Ana born?", ctx) == "Porto"
+# combined_guard: the FINAL after an empty note is rejected, so it searches once more
+asked = []
+ctx = Context(fake("SEARCH: a", "None", "FINAL: x", "SEARCH: b", "Porto", "FINAL: Porto", nothing, "Porto"),
+              lambda q, k: asked.append(q) or search(q, k), [])
+assert CONFIGS["combined_guard"]("Where was Ana born?", ctx) == "Porto" and asked == ["a", "b"]
 
 # tools: with nothing computable it answers directly, never with the last extracted value (a director)
 directors = ('{"operation": "earliest", "items": [{"label": "Film A", "value": "George Sherman"},'

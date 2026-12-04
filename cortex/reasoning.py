@@ -369,11 +369,16 @@ def tools(question: str, ctx: Context) -> str:
     return _compute_or_answer(question, ctx, ctx.find(question))
 
 
-def combined(question: str, ctx: Context) -> str:
+def combined(question: str, ctx: Context, guard: bool = False) -> str:
     """Multi-hop only to search; then a clean context, code comparison if it applies, else a direct answer."""
-    paragraphs = list(_hops(question, ctx, keep=5)[2].items())  # everything the searches returned
+    paragraphs = list(_hops(question, ctx, keep=5, guard=guard)[2].items())  # everything the searches returned
     ctx.retrieved = {i for i, _ in paragraphs}  # recall counts only what the synthesis sees
     return _compute_or_answer(question, ctx, paragraphs)
+
+
+def combined_guard(question: str, ctx: Context) -> str:
+    """`combined` with the planner guard (see _hops)."""
+    return combined(question, ctx, guard=True)
 
 
 def entity_key(name: str) -> str:
@@ -437,5 +442,5 @@ def verify(question: str, ctx: Context, attempts: int = 3) -> str:
 
 CONFIGS: dict[str, Callable[[str, Context], str]] = {
     f.__name__: f
-    for f in (base, closed, oracle, oracle_think, base_k10, think, steps, tools, combined, graph, verify)
+    for f in (base, closed, oracle, oracle_think, base_k10, think, steps, tools, combined, combined_guard, graph, verify)
 }
