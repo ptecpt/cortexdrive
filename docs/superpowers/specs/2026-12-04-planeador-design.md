@@ -138,3 +138,31 @@ Emparelhado (ganhos/perdas): EM +3/-1 (p = 0,625) no 2Wiki e +10/-4 (p = 0,180) 
 A resposta cortada (`2e612b41089c11ebbd78ac1f6bf848b6`): o corte foi na extração dos valores (`_extract`, comum às duas variantes, limite de 400 tokens). Faltava uma data de morte e o modelo escreveu o raciocínio no campo `value` até ao limite. A resposta de recurso estava certa, mas o harness conta zero quando há corte. O travão em código não atuou nessa pergunta; as sub-perguntas só mudaram ligeiramente de redação e as sub-respostas foram iguais, por isso não se pode atribuir o corte ao texto de `_PLAN_GUARDED`. O `combined` falhou a mesma pergunta. Cortes anteriores do `combined`: 1 em 800 respostas registadas.
 
 O travão continua desligado no motor. O ganho de EM não é significativo em nenhum dos conjuntos.
+
+## Correção do corte na extração (2026-12-04)
+
+- Causa: a extração usa JSON com esquema sem limites e o pedido não dizia o que fazer quando um valor falta. As 8 respostas cortadas nas corridas registadas de `tools`, `combined` e `combined_guard` foram todas cortadas neste passo.
+- Pedido: escrever `UNKNOWN` quando o valor não consta do texto. O modelo nem sempre usa a palavra, por isso `exact()` trata também "not stated/mentioned/provided/..." como em falta e não calcula nada (cai na resposta direta).
+- Esquema: `label` e `value` até 80 caracteres, `end` até 30, `answer` até 60, no máximo 6 itens. O `num_predict` deste passo sobe de 400 para 1400, acima do maior JSON que o esquema permite (medido: 462 tokens em prosa, 766 em nomes e datas, 1253 só em algarismos). Baixá-lo só anteciparia o corte; quem trava a divagação são os limites do esquema.
+- Nas 2592 extrações registadas, cortar os campos a 60-100 caracteres e os itens a 4-8 não mudava nenhum dos 376 resultados calculados em código (aproximação: a geração condicionada também muda o que vem a seguir).
+- Erro anterior corrigido de passagem: 4 resultados registados foram calculados com um valor em falta (3 "no" e 1 `earliest`). Um dos 4 estava certo e deixa de ser calculado.
+- Limites: uma comparação com mais de 6 opções é calculada só sobre 6. A pergunta que cortava foi repetida com o modelo e já não corta; o efeito nas respostas certas está por medir.
+
+## Validação em perguntas não usadas (fixada antes de correr, aprovada em 2026-12-04 com 600 no MuSiQue)
+
+- **Amostra:** as primeiras perguntas depois da posição 700 da ordem estratificada que não aparecem em nenhum ficheiro de resultados anterior: 600 no MuSiQue, 400 no 2Wiki. IDs gravados em `data/results/validation/{conjunto}_ids.json` antes de correr. `test` e as 100 de afinação ficam de fora.
+- **Braços:** `combined` e `combined_guard`, ambos com a extração nova; extração antiga (`fe2b3c0`) repetida sobre as pesquisas do `combined`.
+- **Execução:** blocos de 100, 1 s entre perguntas, 3 minutos antes de cada bloco, retoma pelo mesmo comando. Sem olhar para resultados parciais para decidir parar. Script: `analysis/planner_validation.py`.
+- **Intervalo:** diferença emparelhada de EM, aproximação normal, 95%.
+
+| Critério | Para passar |
+| --- | --- |
+| 1. MuSiQue, EM (principal) | travão acima do `combined` e McNemar exato p < 0,05 |
+| 2. 2Wiki, EM, travão contra `combined` | limite inferior acima de -3 pontos |
+| 3. Cada conjunto, EM, extração nova contra antiga | limite inferior acima de -3 pontos |
+| 4. Cada conjunto, perguntas de 2 parágrafos com tudo encontrado | travão não abaixo do `combined` |
+| 5. Respostas cortadas com a extração nova | nenhuma |
+| 6. Maior prompt | até 4500 tokens |
+
+- **Decisão:** tudo passa: travão ligado por omissão e integração no `main`. Falha 1, 2, 4 ou 6: travão desligado, só a correção da extração pode ir para o `main`. Falha 3: a correção não vai para o `main`. Falha 5: se o corte for na extração, conta como falha 3; se for noutro passo e só com o travão, conta como falha 1; se for noutro passo no `combined` (com ou sem o mesmo no travão), não vem destas alterações: é reportado e não bloqueia.
+- O travão só reconhece inglês (sim/não e "não encontrei"); a validação também é só em inglês.

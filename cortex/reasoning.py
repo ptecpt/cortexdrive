@@ -73,7 +73,12 @@ _TOOLS = (
     "For each option the question compares add one item. label = the option's name as written in the question; "
     "value = the fact being compared, copied from the paragraphs. Example: for 'Which film has the director born "
     "later, X or Y?' the labels are the film titles X and Y (never the directors) and each value is that film's "
-    "director's date of birth. With operation none, put the final short answer in 'answer'."
+    "director's date of birth. With operation none, put the final short answer in 'answer'. "
+    "If the paragraphs do not state a value, write UNKNOWN as that value. Never guess and never explain."
+)
+# What the model writes for a value it did not find: it does not always use the word asked for
+_MISSING = re.compile(
+    r"^unknown\b|^n/a$|\bnot (explicitly )?(mentioned|stated|provided|specified|found|given)\b", re.I
 )
 _GRAPH = (
     "Translate the question into a lookup in a knowledge graph. A program will follow the relations.\n"
@@ -92,18 +97,29 @@ def _schema(properties: dict) -> dict:
     return {"type": "object", "properties": properties, "required": list(properties)}
 
 
+# Above the largest JSON the schema allows (1,253 tokens, all digits): the bounds stop the model, not this cap
+_EXTRACT_TOKENS = 1400
+
+
+def _text(max_length: int) -> dict:
+    return {"type": "string", "maxLength": max_length}
+
+
+# Bounded so that a rambling model closes the JSON instead of running out of tokens (an unparsable answer)
+# shortcut: a comparison of more than 6 options is cut to 6; raise maxItems and _EXTRACT_TOKENS together if needed
 _TOOLS_SCHEMA = _schema(
     {
         "operation": {"type": "string", "enum": _OPERATIONS},
         "items": {
             "type": "array",
+            "maxItems": 6,
             "items": {
                 "type": "object",
-                "properties": {"label": {"type": "string"}, "value": {"type": "string"}, "end": {"type": "string"}},
+                "properties": {"label": _text(80), "value": _text(80), "end": _text(30)},
                 "required": ["label", "value"],
             },
         },
-        "answer": {"type": "string"},
+        "answer": _text(60),
     }
 )
 
@@ -304,6 +320,8 @@ def exact(operation: str, items: list[dict]) -> str | None:
     """Compare dates or do arithmetic on the values the model extracted; None when they do not suffice."""
     items = [_split_range(i) for i in items]
     values = [str(i.get("value", "")) for i in items]
+    if any(_MISSING.search(v.strip()) for v in values):
+        return None  # a comparison with a missing option is a guess
     if operation == "same" and len(values) >= 2:
         return "yes" if len({normalize_text(v).strip() for v in values}) == 1 else "no"
     if operation in ("earliest", "latest"):
@@ -353,7 +371,7 @@ def direction(question: str, operation: str) -> str:
 
 
 def _extract(question: str, ctx: Context, paragraphs: list[tuple[int, str]]) -> tuple[str, list[dict], str]:
-    data = _json(ctx.llm(_TOOLS, _prompt(question, paragraphs), schema=_TOOLS_SCHEMA, num_predict=400))
+    data = _json(ctx.llm(_TOOLS, _prompt(question, paragraphs), schema=_TOOLS_SCHEMA, num_predict=_EXTRACT_TOKENS))
     items = [i for i in data.get("items") or [] if isinstance(i, dict) and "label" in i]
     return direction(question, data.get("operation", "none")), items, str(data.get("answer", ""))
 

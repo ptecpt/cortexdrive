@@ -135,6 +135,37 @@ directors = ('{"operation": "earliest", "items": [{"label": "Film A", "value": "
 ctx = Context(fake(directors, "Film A"), search, [])
 assert tools("Which film has the director who was born first, Film A or Film B?", ctx) == "Film A"
 
+# Extraction with a value the paragraphs do not state: nothing is computed from it
+for missing in ("UNKNOWN", "unknown", "N/A", "George C. Scott (date of death not stated in text)",
+                "country not mentioned in paragraphs", "not explicitly stated"):
+    pair = [{"label": "A", "value": "1980"}, {"label": "B", "value": missing}]
+    for operation in ("same", "earliest", "latest"):
+        assert exact(operation, pair) is None, (operation, missing)
+assert exact("same", [{"label": "A", "value": "UNKNOWN"}, {"label": "B", "value": "UNKNOWN"}]) is None
+assert exact("same", [{"label": "A", "value": "no"}, {"label": "B", "value": "No"}]) == "yes"  # "no" is a value
+
+# ... so combined falls back to a direct answer, also when the extraction was cut into invalid JSON
+unstated = ('{"operation": "same", "items": [{"label": "Ana", "value": "UNKNOWN"},'
+            ' {"label": "Rui", "value": "UNKNOWN"}], "answer": ""}')
+for reply in (unstated, '{"operation": "same", "items": [{"label": "Ana", "value": "George'):
+    ctx = Context(fake("SEARCH: a", "None", "FINAL: x", reply, "Porto"), search, [])
+    assert combined("Were Ana and Rui born in the same city?", ctx) == "Porto"
+
+# The extraction call asks for UNKNOWN and bounds every string and the item list
+seen = {}
+
+
+def spy(system, user, **kw):
+    seen.update(kw, system=system)
+    return nothing
+
+
+tools("Where was Ana born?", Context(lambda s, u, **kw: spy(s, u, **kw) if kw.get("schema") else "Porto", search, []))
+props = seen["schema"]["properties"]
+assert "UNKNOWN" in seen["system"] and seen["num_predict"] >= 1300
+assert props["items"]["maxItems"] and props["answer"]["maxLength"]
+assert all(p["maxLength"] for p in props["items"]["items"]["properties"].values())
+
 # Report: reasoning compared only where every searching configuration found everything
 rows = {"base": {"a": {"id": "a", "recall": 1, "em": 0}, "b": {"id": "b", "recall": 0.5, "em": 0}},
         "steps": {"a": {"id": "a", "recall": 1, "em": 1}, "b": {"id": "b", "recall": 1, "em": 1}},
