@@ -13,7 +13,7 @@ created: 2026-12-03
 
 `qwen3.5:4b` local sobre SQLite FTS5, 300 perguntas reais por conjunto, nunca usadas para afinar, com o código congelado.
 
-Código: branch `claude/mystifying-mcclintock-e6ec0f` (código `ea24f62`, relatório a partir de `ef84891`, sem push). Não está no `main`. Relatório completo: `docs/parte-c-resultados.md` nessa branch.
+Código: integrado no `main` local em 2026-12-04, sem push (as medições desta secção reproduzem-se no commit `ea24f62`). Relatório completo: `docs/parte-c-resultados.md`.
 
 ## Resultado
 
@@ -33,10 +33,10 @@ Certo exato (resposta igual à esperada):
 - **A pesquisa é o maior travão:** com os parágrafos certos, 14 → 55% e 36 → 63%.
 - **O 4B continua a falhar 37 a 45% mesmo com os parágrafos certos.** Não está ao nível de um modelo grande.
 - **Cálculo por código:** nas comparações do 2Wiki, quando atua, acerta 59 de 61 (`combined`). No MuSiQue atuou 10 vezes e errou as 10.
-- **`tools` piora nas comparações entre realizadores** (31 contra 57%): falha conhecida, não corrigida porque o código estava congelado.
+- **`tools` piora nas comparações entre realizadores** (31 contra 57%): falha nestas 300, corrigida depois (ver Fase 2).
 - **Pensamento:** só amostras de 20; muito caro e sem sinal de ganho. Não medido nas 300.
 
-A reprodução não é exata ao bit: repetindo o `oracle` em 100 perguntas, 3 respostas mudaram.
+A reprodução não é exata ao bit: repetindo o `oracle` em 100 perguntas, 3 respostas mudaram; com pedidos iguais aos da `base` dentro do `tools`, mudaram cerca de 6% (18 de 295 e 15 de 241).
 
 ## Referências publicadas (não comparáveis)
 
@@ -46,7 +46,14 @@ GPT-4o com BM25, 20 passagens, outro corpus e outra amostra ([HopRAG, tabela 2](
 
 MuSiQue-Ans dev (CC BY 4.0) e 2WikiMultihopQA dev (Apache-2.0), em `data/` fora do git. Os resultados pergunta a pergunta estão em `data/results/`, só na worktree.
 
+## Fase 2 (feita, 2026-12-04)
+
+- O motor usa agora `combined` sobre `cortex/fts.py`. Saíram o armazenamento próprio, o sono e o esquecimento; as notas 03, 08, 09 e 10 descrevem a arquitetura antiga.
+- Contexto do motor: 6144 tokens (a avaliação usou 8192). Memória do modelo medida: 2,93 GiB com 4096, 3,08 com 6144, 3,14 com 8192.
+- `tools` corrigido, medido em 300 perguntas novas por conjunto: comparações entre realizadores 45,5 → 65,2% (p=0,002; `base` 68,2%); total 2Wiki 32,7 → 37,3% (`base` 37,0%). Continua sem ganho demonstrado sobre a `base`.
+- O motor pode inventar quando o facto não existe: só diz "not found" se a pesquisa não achar nada.
+- Commits `e8f0145` a `2d078f8`, no `main` local, sem push.
+
 ## Falta
 
-- Fase 2: levar `combined` para o motor sobre `cortex/fts.py` e retirar o armazenamento antigo.
 - Melhorar a pesquisa (no MuSiQue só 87 de 300 perguntas ficam com todos os parágrafos certos). Se a pesquisa semântica ajuda é uma hipótese por testar.
