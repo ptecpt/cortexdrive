@@ -92,3 +92,19 @@ Resultados pergunta a pergunta: `data/results/planner_tune3.jsonl`.
 - Amostra: as primeiras 93 perguntas de 3 parágrafos depois da posição 700 da ordem estratificada, fora de `tune`, `test` e `fresh`.
 - O travão e o `_PLAN` não mudam (versão `77caf41601`). Mesmas duas variantes, na mesma sessão, só recuperação, 1 s de pausa. Resultados em `data/results/planner_new3.jsonl`.
 - **Critério:** com travão, mais perguntas com todos os parágrafos do que o atual e McNemar exato emparelhado com p < 0,05.
+
+### Resultado das 93 (acrescentado depois)
+
+**Critério cumprido.** Versão `77caf41601`, 804 s para as duas variantes.
+
+| 93 perguntas novas de 3 saltos | Atual | Com travão |
+| --- | --- | --- |
+| Todos os parágrafos | 7 | 23 |
+| Recuperação média | 48,0% | 60,6% |
+| Pesquisas por pergunta | 1,8 | 2,8 |
+| Parágrafos por pergunta | 8,3 | 11,6 |
+| Chamadas ao modelo | 4,6 | 7,5 |
+| Segundos por pergunta | 2,7 | 4,0 |
+| Maior prompt (tokens) | 1432 | 1483 |
+
+Emparelhado: +19 / -3, McNemar p = 0,001. Só mede recuperação: a resposta final, os saltos 2 e 4 e o 2Wiki continuam por medir. O ganho junta o texto novo do `_PLAN` e o travão em código, sem separar os dois.
