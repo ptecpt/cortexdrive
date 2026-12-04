@@ -17,7 +17,7 @@ import eval_reasoning as e
 from cortex import reasoning as r
 
 split = sys.argv[1] if len(sys.argv) > 1 else "fresh"
-version = "4a3d890a53" if split == "test" else e.code_version()
+version = "4a3d890a53" if split == "test" else "e9456cf13d"  # code at commit 241a8ed
 
 
 def old_answer(question: str, raw: str) -> tuple[str, bool]:
