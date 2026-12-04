@@ -81,8 +81,10 @@ python test_reasoning_unit.py
 | Configuration | MuSiQue | 2WikiMultihopQA | Median s/question |
 | --- | --- | --- | --- |
 | One search, one answer | 14.0% | 36.3% | 0.7 – 0.8 |
-| `combined` (the engine) | 17.0% | 52.7% | 6.7 – 6.8 |
+| `combined` (the engine before 2026-12-04) | 17.0% | 52.7% | 6.7 – 6.8 |
 | Same model given the right paragraphs | 55.3% | 63.0% | 0.5 |
+
+The engine now runs `combined` with a planner guard, validated on other questions (in Portuguese: [design and results](docs/superpowers/specs/2026-12-04-planeador-design.md)).
 
 On MuSiQue the difference between one search and `combined` could be chance (p = 0.26). To rerun the evaluation, download the two datasets named in the report into `data/` and use `eval_reasoning.py`. The numbers above are reproduced at commit `ea24f62`; the code has changed since.
 
