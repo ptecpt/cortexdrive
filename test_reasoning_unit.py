@@ -86,6 +86,21 @@ assert not premature("Where was Ana born?", "Porto", "Porto", paragraphs)
 assert not premature("Was Ana born in Faro?", "no", "No", paragraphs)  # "No" answers a yes/no question
 
 
+# Portuguese: yes/no questions and "not found" notes; the planner prompt asks for "yes/no", so both languages answer
+casa = [(0, "A Ana nasceu no Porto.")]
+for q in ("A Ana nasceu em Faro?", "É a Ana do Porto?", "Foi a Ana que nasceu em Faro?", "Os dois nasceram no Porto?"):
+    for final in ("sim", "Não", "no", "yes"):
+        assert not premature(q, final, "Não", casa), (q, final)
+for q in ("Onde nasceu a Ana?", "Em que cidade nasceu a Ana?", "O realizador do filme nasceu em que país?"):
+    assert premature(q, "sim", "Porto", casa) and premature(q, "não", "Porto", casa), q
+    assert not premature(q, "Porto", "Porto", casa), q
+    for note in ("Não", "Nenhum.", "Não encontrado", "Informação não encontrada", "Não é mencionado no texto",
+                 "O texto não indica a cidade", "Não há informação", "Sem informação", "Desconhecido", "Não consta",
+                 "Não se sabe"):
+        assert premature(q, "Porto", note, casa), (q, note)
+    assert not premature(q, "Porto", "Porto, não Faro", casa)
+assert premature("As of 2010, where did Ana live?", "yes", "Porto", casa)  # English behaves as before
+
 def hops(*replies, guard=True, question="Where was Ana born?"):
     """(final, number of searches, planner prompts seen)."""
     queue, asked, prompts = list(replies), [], []

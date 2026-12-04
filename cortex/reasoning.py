@@ -52,11 +52,25 @@ _NUDGE = (
     "notes or in the question."
 )
 MAX_NUDGES = 2
-# shortcut: English only, like the evaluation data; add the other language's words before guarding it
-_YES_NO_QUESTION = re.compile(r"^(is|are|was|were|am|do|does|did|has|have|had|can|could|will|would|should)\b", re.I)
+# shortcut: English and Portuguese only. A Portuguese yes/no question opening with a name or another verb is not
+# recognised, which costs extra searches (MAX_NUDGES at most); add the words before guarding a third language.
+_YES_NO_QUESTION = re.compile(
+    r"^(is|are|was|were|am|do|does|did|has|have|had|can|could|will|would|should)\b"
+    r"|^(é|são|foi|foram|era|eram|está|estão|estava|estavam|tem|têm|teve|tinha|tinham|há|houve|pode|podem|será|serão"
+    r"|existe|existem|ambos|ambas)\b"
+    # a Portuguese statement asked as a question: article first and no question word in either language
+    r"|^(o|a|os|as)\b(?!.*\b(quem|qual|quais|onde|quando|quanto|quanta|quantos|quantas|como|que"
+    r"|who|whom|whose|what|which|where|when|why|how)\b)",
+    re.I,
+)
 _NO_FINDING = re.compile(
     r"^(none|no|nowhere|n/a)?\.?$|^unknown|\b(not (mentioned|stated|provided|specified|found|given)|missing)\b"
-    r"|\bdo(es)? not (state|mention|say|specify|provide|contain)\b|\bno (information|mention)\b",
+    r"|\bdo(es)? not (state|mention|say|specify|provide|contain)\b|\bno (information|mention)\b"
+    r"|^(não|nenhum|nenhuma|nada|em lado nenhum)\.?$|^desconhecid[oa]\b"
+    r"|\bnão (é |foi |está )?(explicitamente )?(mencionad[oa]|indicad[oa]|referid[oa]|fornecid[oa]|especificad[oa]"
+    r"|encontrad[oa]|dad[oa]|disponível|consta)\b"
+    r"|\bnão (menciona|indica|refere|diz|especifica|fornece|contém)\b"
+    r"|\b(sem|não há|nenhuma) (informação|informações|menção)\b|\binformação em falta\b|\bnão se sabe\b",
     re.I,
 )
 _OPERATIONS = ["none", "earliest", "latest", "longest_span", "shortest_span", "same", "difference", "sum"]
@@ -230,7 +244,7 @@ def oracle_think(question: str, ctx: Context) -> str:
 def premature(question: str, final: str, last_answer: str, paragraphs: list[tuple[int, str]]) -> bool:
     """A FINAL the planner should not have given yet."""
     yes_no = _YES_NO_QUESTION.match(question.strip())
-    if normalize_text(final).strip() in ("yes", "no"):
+    if normalize_text(final).strip() in ("yes", "no", "sim", "nao"):  # normalize_text drops the accent of "não"
         return not yes_no
     if not yes_no and _NO_FINDING.search(last_answer):
         return True

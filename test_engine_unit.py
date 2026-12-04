@@ -43,9 +43,10 @@ with tempfile.TemporaryDirectory() as tmp:
         raise AssertionError("empty fact accepted")
 
     nothing = '{"operation": "none", "items": [], "answer": ""}'
-    engine.llm = Fake("SEARCH: Where was Ana born?", "Porto", "FINAL: x", nothing, "Porto")
+    # The planner guard is on: a FINAL that is not in the paragraphs gets the planner asked again
+    engine.llm = Fake("SEARCH: Where was Ana born?", "Porto", "FINAL: x", "FINAL: Porto", nothing, "Porto")
     res = engine.ask("Where was Ana born?")
-    assert (res.answer, res.sources, res.llm_calls) == ("Porto", ["Ana was born in Porto."], 5)
+    assert (res.answer, res.sources, res.llm_calls) == ("Porto", ["Ana was born in Porto."], 6)
 
     # No word of the question in the archive, or no words at all: not found without the model
     engine.llm = Fake()

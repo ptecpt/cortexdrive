@@ -166,3 +166,39 @@ O travão continua desligado no motor. O ganho de EM não é significativo em ne
 
 - **Decisão:** tudo passa: travão ligado por omissão e integração no `main`. Falha 1, 2, 4 ou 6: travão desligado, só a correção da extração pode ir para o `main`. Falha 3: a correção não vai para o `main`. Falha 5: se o corte for na extração, conta como falha 3; se for noutro passo e só com o travão, conta como falha 1; se for noutro passo no `combined` (com ou sem o mesmo no travão), não vem destas alterações: é reportado e não bloqueia.
 - O travão só reconhece inglês (sim/não e "não encontrei"); a validação também é só em inglês.
+
+### Resultado da validação (acrescentado depois)
+
+**Os seis critérios foram cumpridos.** Versão `51a54a59c6`, uma só corrida, sem retomas. Os EM e os McNemar foram recalculados à parte a partir dos ficheiros. A repetição das pesquisas para a extração antiga reproduziu as respostas na verificação (30/30 e 20/20) e deu os mesmos parágrafos em todas as perguntas.
+
+| | MuSiQue atual | MuSiQue travão | 2Wiki atual | 2Wiki travão |
+| --- | --- | --- | --- | --- |
+| Perguntas | 600 | 600 | 400 | 400 |
+| Respostas certas (EM) | 109 | 138 | 221 | 221 |
+| Recuperação média | 59,2% | 66,9% | 86,5% | 89,0% |
+| 2 parágrafos, todos encontrados | 185/359 | 223/359 | 248/312 | 259/312 |
+| 3 parágrafos, todos encontrados | 8/125 | 28/125 | - | - |
+| 4 parágrafos, todos encontrados | 2/116 | 10/116 | 46/88 | 46/88 |
+| Chamadas ao modelo | 6,6 | 9,0 | 7,0 | 8,0 |
+| Segundos (mediana) | 6,7 | 8,8 | 6,5 | 7,2 |
+| Maior prompt (tokens) | 3167 | 3584 | 4443 | 4443 |
+| Respostas cortadas | 0 | 0 | 0 | 0 |
+
+| Critério | Resultado |
+| --- | --- |
+| 1. MuSiQue, EM | cumprido: +45/-16, +4,8 pontos (limite inferior +2,3), p = 0,0003 |
+| 2. 2Wiki, EM, travão | cumprido (só não inferioridade): +7/-7, 0 pontos, limite inferior -1,8 |
+| 3. Extração nova contra antiga | cumprido: MuSiQue +1/-1 (109 e 109, limite -0,5); 2Wiki +5/-1 (217 e 221, limite -0,2) |
+| 4. 2 parágrafos | cumprido nos dois |
+| 5. Cortes com a extração nova | cumprido: nenhum (a antiga cortou 1 no MuSiQue) |
+| 6. Maior prompt | cumprido: 4443 de 4500, margem pequena, igual nos dois braços |
+
+Pela regra fixada, o resultado é: travão ligado por omissão e integração no `main`, depois de o utilizador confirmar. A validação usou `num_ctx` 8192 (o motor usa 6144) e só perguntas em inglês.
+
+## Travão ligado no motor (confirmado pelo utilizador, 2026-12-04)
+
+- `cortex/engine.py` chama `combined(..., guard=True)`. O valor por omissão de `combined` em `reasoning.py` continua `False`: o braço `combined` da avaliação não tem travão. A correção da extração fica em `combined`; para o comportamento anterior a ela, usar `fe2b3c0`.
+- O travão passa a reconhecer português: `sim`/`não`, perguntas de sim ou não (verbos como é/foi/tem/há, ou frase começada por artigo sem palavra interrogativa) e frases de "não encontrado" (`não encontrado`, `informação não encontrada`, `sem informação`, `desconhecido`, `não se sabe`, etc.).
+- O inglês validado não muda: repetindo as 1000 execuções do travão na validação, o código antigo e o novo deram as mesmas pesquisas, notas e parágrafos. A versão do código muda (a validação é da `51a54a59c6`).
+- Português não está medido. Ensaio com o modelo em 5 perguntas sobre 5 factos: as 3 de resposta direta ou sim/não não ganharam chamadas; as 2 de vários passos ganharam 3 cada (numa, a resposta passou de "Não se sabe" a certa). É um ensaio, não uma medição.
+- Limites: uma pergunta de sim ou não começada por um nome ou por outro verbo não é reconhecida (custa pesquisas a mais, no máximo 2 insistências). `direction()` (mais novo / mais velho lido da pergunta) e `_MISSING` (valor em falta na extração) continuam só em inglês.

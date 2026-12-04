@@ -1,6 +1,7 @@
-"""CortexEngine: a SQLite FTS5 archive (knowledge) plus the `combined` reasoning loop (small local model).
+"""CortexEngine: a SQLite FTS5 archive (knowledge) plus the guarded `combined` reasoning loop (small local model).
 
-`combined` is the configuration measured in docs/parte-c-resultados.md.
+`combined` is the configuration measured in docs/parte-c-resultados.md; the engine runs it with the planner guard
+(docs/superpowers/specs/2026-12-04-planeador-design.md).
 """
 
 from __future__ import annotations
@@ -14,7 +15,8 @@ from cortex import reasoning
 from cortex.fts import FtsArchive
 
 NOT_FOUND = "Information not found in the knowledge base."
-# Context window for everyday use (the evaluation used 8192; its largest prompt was 2,981 tokens).
+# Context window for everyday use (the evaluation used 8192; its largest prompt was 4,443 tokens,
+# and the longest reply allowed is 1,400).
 # shortcut: Ollama silently cuts a longer prompt; raise this if stored paragraphs are much longer than a few hundred words.
 NUM_CTX = 6144
 
@@ -66,7 +68,7 @@ class CortexEngine:
         answer, sources = NOT_FOUND, []
         if self.count() and self.archive.search(question, 1):
             ctx = reasoning.Context(partial(self.llm, num_ctx=self.num_ctx), search, [])
-            answer = reasoning.combined(question, ctx)
+            answer = reasoning.combined(question, ctx, guard=True)
             sources = [found[i] for i in sorted(ctx.retrieved)]
         return CortexResponse(question, answer, sources, time.perf_counter() - t0, self.llm.calls)
 
