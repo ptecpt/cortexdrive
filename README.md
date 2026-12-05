@@ -46,6 +46,16 @@ Excerpts read (not proof of the answer):
 
 Questions can be asked in other languages too, for instance `Qual é o orçamento do projeto Alvorada?`, but the search matches words: ask in the language your documents are written in. Only English and Portuguese have been tried.
 
+### Memory: turn off Ollama's prompt cache (recommended)
+
+By default the model server inside Ollama keeps a cache of past prompts that can grow to 8 GB of RAM. CortexDrive gains nothing from it: in one measurement (Windows, Ollama 0.40.21, `qwen3.5:4b` without its image encoder, 229 calls) the server's private memory ended at 11.9 GB with the cache and 3.7 GB without it, with identical outputs and no slowdown. To turn it off, set the environment variable `LLAMA_ARG_CACHE_RAM=0` for Ollama and restart Ollama. On Windows (PowerShell), then quit Ollama from the tray icon and open it again:
+
+```powershell
+[Environment]::SetEnvironmentVariable('LLAMA_ARG_CACHE_RAM','0','User')
+```
+
+It applies to every model you run with Ollama (and to other `llama.cpp` programs of your user).
+
 ### Browser and OpenAI-compatible API
 
 ```bash
@@ -139,10 +149,11 @@ Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.
 ## Limitations
 
 - **It can invent.** "Not found" is returned only when nothing was read for the question. Otherwise the prompts make the model answer, so a question your knowledge does not cover still gets a confident-looking reply. Check the sources.
-- **Context window of 6,144 tokens** (`CortexEngine(..., num_ctx=...)`). Ollama silently cuts a longer prompt, which matters if your paragraphs are much longer than a few hundred words.
+- **Context window of 6,144 tokens** (`CortexEngine(..., num_ctx=...)`). When what has to be read does not fit, the answer is "The text is too long for the model" instead of a guess from a cut text. This matters if your paragraphs are much longer than a few hundred words; `cli.py` warns about such lines in `--load` and `/learn`.
+- **The size of document chunks is estimated**, and the estimate is too low for emoji-heavy text, mathematical symbols and some scripts (Ethiopic and Tibetan were measured): such documents can give the "too long" answer or a cut reply.
 - **Lexical search, not semantic.** Synonyms, paraphrases and translations are not understood, and a misspelled name is not found. This is the main limit in the evaluation.
 - **Documents are cut into short chunks** (about 80 words) so that they fit the context window; a fact can be separated from what it is about. Lines from `--load` and `/learn` are not cut.
-- **The model rewrites the searches, sometimes into English.** In the default mode, a search that finds nothing is replaced by one with your own question, and the answer is "not found" if nothing was read at all.
+- **The model rewrites the searches, sometimes into English.** A search that finds nothing is replaced by one with your own question, and the answer is "not found" if nothing was read at all.
 - **Scanned PDFs are not read** (no OCR), and columns and tables in PDFs often come out badly.
 - **Prompts and measurements are in English.** The planner guard also recognises some Portuguese phrases, but no language other than English has been measured.
 - **Answers are short** (a name, a date, yes or no), not explanations.

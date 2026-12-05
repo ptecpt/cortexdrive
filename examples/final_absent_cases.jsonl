@@ -1,0 +1,30 @@
+{"id": "a01", "lang": "pt", "facts": ["A Leonor Sarmento trabalha na Câmara de Vale Serrado.", "A Leonor Sarmento gosta de remar."], "question": "Em que ano nasceu a Leonor Sarmento?"}
+{"id": "a02", "lang": "pt", "facts": ["O viaduto do Arneiro tem 320 metros de comprimento.", "O viaduto do Arneiro foi pintado de verde."], "question": "Qual é a altura do viaduto do Arneiro?"}
+{"id": "a03", "lang": "pt", "facts": ["A biblioteca de Montalvim abre às nove.", "A biblioteca de Montalvim tem uma sala infantil."], "question": "Quem é o diretor da biblioteca de Montalvim?"}
+{"id": "a04", "lang": "pt", "facts": ["O projeto Gaivota é liderado pela Dulce Mourão.", "O projeto Gaivota tem quatro pessoas."], "question": "Qual é o orçamento do projeto Gaivota?"}
+{"id": "a05", "lang": "pt", "facts": ["O Museu das Salinas fica junto ao cais.", "O Museu das Salinas expõe ferramentas antigas."], "question": "Quanto custa o bilhete do Museu das Salinas?"}
+{"id": "a06", "lang": "pt", "facts": ["O Amílcar Roque nasceu em Fontelas.", "O Amílcar Roque é carpinteiro."], "question": "Com quem é casado o Amílcar Roque?"}
+{"id": "a07", "lang": "pt", "facts": ["A cooperativa de Corvelas vende azeite.", "A cooperativa de Corvelas tem sessenta sócios."], "question": "Quando foi fundada a cooperativa de Corvelas?"}
+{"id": "a08", "lang": "pt", "facts": ["O hospital de São Brandão tem urgência.", "O hospital de São Brandão fica na rua das Tílias."], "question": "Quantas camas tem o hospital de São Brandão?"}
+{"id": "a09", "lang": "pt", "facts": ["A escola da Ribeira Alta tem um pavilhão.", "A escola da Ribeira Alta tem horta."], "question": "Quantos alunos tem a escola da Ribeira Alta?"}
+{"id": "a10", "lang": "pt", "facts": ["O contrato da Norvelda foi assinado em Braga.", "O contrato da Norvelda inclui manutenção."], "question": "Quando termina o contrato da Norvelda?"}
+{"id": "a11", "lang": "en", "facts": ["Marjorie Tallis runs the Tarnwick post office.", "Marjorie Tallis keeps bees."], "question": "Where was Marjorie Tallis born?"}
+{"id": "a12", "lang": "en", "facts": ["The Brimley village hall was reroofed in 2019.", "The Brimley village hall has a small stage."], "question": "How many seats does the Brimley village hall have?"}
+{"id": "a13", "lang": "en", "facts": ["Project Kestrel is led by Dev Arkwright.", "Project Kestrel uses two contractors."], "question": "What is the delivery date of project Kestrel?"}
+{"id": "a14", "lang": "en", "facts": ["The Orlop rowing club meets on Saturdays.", "The Orlop rowing club owns six boats."], "question": "What is the monthly fee of the Orlop rowing club?"}
+{"id": "a15", "lang": "en", "facts": ["The Penrose museum is on Harbour Street.", "The Penrose museum shows ship models."], "question": "In what year did the Penrose museum open?"}
+{"id": "a16", "lang": "en", "facts": ["Hobb's bakery sells rye bread.", "Hobb's bakery is run by two sisters."], "question": "Which supplier delivers flour to Hobb's bakery?"}
+{"id": "a17", "lang": "en", "facts": ["The Elmhurst Allotment Society has forty plots.", "The Elmhurst Allotment Society has a shared shed."], "question": "Who chairs the Elmhurst Allotment Society?"}
+{"id": "a18", "lang": "en", "facts": ["The Tarnwick lighthouse is 27 metres tall.", "The Tarnwick lighthouse is painted white."], "question": "When was the Tarnwick lighthouse built?"}
+{"id": "a19", "lang": "en", "facts": ["Silas Wren repairs clocks in Brimley.", "Silas Wren cycles to work."], "question": "Did Silas Wren study in London?"}
+{"id": "a20", "lang": "en", "facts": ["The Orlop ferry carries cars.", "The Orlop ferry leaves from the north pier."], "question": "How long does the Orlop ferry crossing take?"}
+{"id": "a21", "lang": "es", "facts": ["La cofradía de Valdemora se reúne los viernes.", "La cofradía de Valdemora tiene cien miembros."], "question": "¿Quién dirige la cofradía de Valdemora?"}
+{"id": "a22", "lang": "es", "facts": ["El teatro de Roblenco tiene dos salas.", "El teatro de Roblenco está en la plaza mayor."], "question": "¿En qué año se inauguró el teatro de Roblenco?"}
+{"id": "a23", "lang": "es", "facts": ["Inés Baraona es veterinaria en Roblenco.", "Inés Baraona toca el violonchelo."], "question": "¿Dónde nació Inés Baraona?"}
+{"id": "a24", "lang": "fr", "facts": ["Le moulin de Clairvaux-les-Pins se visite l'été.", "Le moulin de Clairvaux-les-Pins appartient à la commune."], "question": "Qui a restauré le moulin de Clairvaux-les-Pins ?"}
+{"id": "a25", "lang": "fr", "facts": ["La médiathèque de Vauclair prête des instruments.", "La médiathèque de Vauclair a deux étages."], "question": "Combien de livres possède la médiathèque de Vauclair ?"}
+{"id": "a26", "lang": "fr", "facts": ["Théo Marchand dirige l'atelier Mirabel.", "L'atelier Mirabel fabrique des chaises."], "question": "Quel est le loyer de l'atelier Mirabel ?"}
+{"id": "a27", "lang": "de", "facts": ["Der Verein Lindenbach trifft sich dienstags.", "Der Verein Lindenbach hat ein Vereinsheim."], "question": "Wie viele Mitglieder hat der Verein Lindenbach?"}
+{"id": "a28", "lang": "de", "facts": ["Die Brücke von Eschwald ist 80 Meter lang.", "Die Brücke von Eschwald ist aus Stahl."], "question": "Wann wurde die Brücke von Eschwald gebaut?"}
+{"id": "a29", "lang": "it", "facts": ["Il rifugio di Pietralunga ha venti letti.", "Il rifugio di Pietralunga serve la cena."], "question": "Chi gestisce il rifugio di Pietralunga?"}
+{"id": "a30", "lang": "it", "facts": ["La funivia di Pietralunga parte dal paese.", "La funivia di Pietralunga ha due cabine."], "question": "Quanto costa il biglietto della funivia di Pietralunga?"}

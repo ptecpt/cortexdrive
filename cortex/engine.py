@@ -8,17 +8,21 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from functools import partial
+from functools import partial, wraps
 from pathlib import Path
 from typing import Callable
+
+import ollama
 
 from cortex import ingest, production, reasoning, router
 from cortex.fts import FtsArchive
 
 NOT_FOUND = "Information not found in the knowledge base."
+TOO_LONG = "The text is too long for the model: nothing was answered."
 # Context window for everyday use (the evaluation used 8192; its largest prompt was 4,443 tokens,
 # and the longest reply allowed is 1,400).
-# shortcut: Ollama silently cuts a longer prompt; raise this if stored paragraphs are much longer than a few hundred words.
+# shortcut: a longer prompt is refused and the answer is TOO_LONG; raise this, or trim what is read, if stored paragraphs
+# are much longer than a few hundred words.
 NUM_CTX = 6144
 
 
@@ -35,7 +39,7 @@ class CortexResponse:
     @property
     def unread(self) -> bool:
         """A factual answer given with nothing read: it cannot come from the knowledge base."""
-        return not self.sources and self.route != "creative" and self.answer != NOT_FOUND
+        return not self.sources and self.route != "creative" and self.answer not in (NOT_FOUND, TOO_LONG)
 
     def excerpts(self) -> list[tuple[str, str]]:
         """(citation, excerpt) for every paragraph read, those that literally contain the answer first.
@@ -47,8 +51,46 @@ class CortexResponse:
         return sorted(pairs, key=lambda pair: not production.written(self.answer, [(0, pair[1])]))
 
 
+def _refuse_oversize() -> None:
+    """Make Ollama refuse a prompt over num_ctx. By default it cuts it without saying so for some models (seen with a
+    text-only one: half the window kept, the start lost). The Python client has no `truncate` argument, so it is added
+    to every chat request of its default client, whoever makes it.
+
+    shortcut: relies on a private method of `ollama` (0.6.3); test_engine_unit fails if an upgrade drops it.
+    """
+    client = ollama.chat.__self__
+    if getattr(client, "_refuses_oversize", False):
+        return
+    send = client._request
+
+    def request(cls, method, path, **kwargs):
+        if path == "/api/chat":
+            kwargs["json"]["truncate"] = False
+        return send(cls, method, path, **kwargs)
+
+    client._request, client._refuses_oversize = request, True
+
+
+def _answer_too_long(ask: Callable[..., CortexResponse]) -> Callable[..., CortexResponse]:
+    """Answer TOO_LONG when Ollama refuses a prompt that does not fit the context; every other error is raised."""
+
+    @wraps(ask)
+    def wrapper(self: CortexEngine, question: str, *args, **kwargs) -> CortexResponse:
+        t0 = time.perf_counter()
+        try:
+            return ask(self, question, *args, **kwargs)
+        except ollama.ResponseError as error:
+            # shortcut: recognised by Ollama's wording; an older or newer one that words it otherwise raises as before
+            if error.status_code != 400 or not any(w in str(error.error) for w in ("context size", "context length")):
+                raise
+            return CortexResponse(question, TOO_LONG, [], time.perf_counter() - t0, self.llm.calls)
+
+    return wrapper
+
+
 class CortexEngine:
     def __init__(self, path: str | Path, model: str = reasoning.MODEL, num_ctx: int = NUM_CTX) -> None:
+        _refuse_oversize()
         self.archive = FtsArchive(path)
         self.llm = reasoning.LLM(model)
         self.num_ctx = num_ctx
@@ -72,26 +114,31 @@ class CortexEngine:
     def count(self) -> int:
         return self.archive.count()
 
-    def ask(self, question: str) -> CortexResponse:
-        """Answer from the archive.
-
-        A sub-search that finds nothing (the planner may write it in another language than the documents) is
-        replaced by a search for the question itself. "Not found" when that has nothing either, or when nothing was
-        read. Otherwise the measured prompts apply, which forbid abstaining: the model can still invent an answer to
-        a question the paragraphs read do not cover.
-        """
-        t0 = time.perf_counter()
-        self.llm.reset()
-        found: dict[int, str] = {}
+    def _searcher(self, question: str, found: dict[int, str]) -> Callable[[str, int], list[tuple[int, str]]]:
+        """A search that keeps what it returned in `found`. A sub-search that finds nothing (the planner may write it
+        in another language than the documents) is replaced by a search for the question itself."""
 
         def search(query: str, k: int) -> list[tuple[int, str]]:
             hits = self.archive.search(query, k) or self.archive.search(question, k)
             found.update(hits)
             return hits
 
+        return search
+
+    @_answer_too_long
+    def ask(self, question: str) -> CortexResponse:
+        """Answer from the archive.
+
+        "Not found" when the question's own search has nothing, or when nothing was read. Otherwise the measured
+        prompts apply, which forbid abstaining: the model can still invent an answer to a question the paragraphs read
+        do not cover.
+        """
+        t0 = time.perf_counter()
+        self.llm.reset()
+        found: dict[int, str] = {}
         answer, ids = NOT_FOUND, []
         if self.count() and self.archive.search(question, 1):
-            ctx = reasoning.Context(partial(self.llm, num_ctx=self.num_ctx), search, [])
+            ctx = reasoning.Context(partial(self.llm, num_ctx=self.num_ctx), self._searcher(question, found), [])
             answer = reasoning.combined(question, ctx, guard=True)
             ids = sorted(ctx.retrieved)
             if not ids:  # nothing read: whatever the model wrote does not come from the archive
@@ -99,6 +146,7 @@ class CortexEngine:
         return CortexResponse(question, answer, [found[i] for i in ids], time.perf_counter() - t0, self.llm.calls,
                               citations=ingest.citations(self.archive.con, ids))
 
+    @_answer_too_long
     def ask_routed(self, question: str, on_text: Callable[[str], None] | None = None) -> CortexResponse:
         """Opt-in: the model picks the path (docs/design/2026-12-04-router-design.md).
 
@@ -113,12 +161,7 @@ class CortexEngine:
             answer = router.creative(question, self.llm.model, self.num_ctx, on_text)
             self.llm.calls += 1
         elif self.count() and self.archive.search(question, 1):
-            def search(query: str, k: int) -> list[tuple[int, str]]:
-                hits = self.archive.search(query, k)
-                found.update(hits)
-                return hits
-
-            ctx = reasoning.Context(llm, search, [])
+            ctx = reasoning.Context(llm, self._searcher(question, found), [])
             answer, route = router.answer(question, ctx, route, yes_no)
             if answer is not None:
                 ids = sorted(ctx.retrieved)

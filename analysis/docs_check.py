@@ -23,6 +23,7 @@ import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+import ollama
 import psutil
 
 sys.path.insert(0, ".")
@@ -124,6 +125,13 @@ def prompt() -> None:
         "EN prose": Path("README.md").read_text(encoding="utf-8"),
         "Chinese": "项目的预算为四万二千欧元，分两期支付。团队由两名工程师组成，计划于明年三月交付。" * 400,
         "number table": table,
+        # point 21: what the estimate was not measured on
+        "emoji": "Estado 🚀✅ ok 👨‍👩‍👧‍👦 🇵🇹 👍🏽 🔥🔥🔥 📈 " * 400,
+        "Thai": "โครงการมีงบประมาณสี่หมื่นสองพันยูโรและจะส่งมอบในเดือนมีนาคมปีหน้า " * 200,
+        "Burmese": "စီမံကိန်း၏ ဘတ်ဂျက်မှာ ယူရို လေးသောင်းနှစ်ထောင်ဖြစ်ပြီး မတ်လတွင် ပေးအပ်မည်။ " * 200,
+        "Tibetan": "ལས་འཆར་གྱི་འགྲོ་གྲོན་ལ་ཡུ་རོ་ཁྲི་བཞི་དང་ཉིས་སྟོང་ཡོད། " * 200,
+        "Ethiopic": "የፕሮጀክቱ በጀት አርባ ሁለት ሺህ ዩሮ ሲሆን በመጋቢት ወር ይረከባል። " * 200,
+        "math symbols": "𝔸 ⊕ 𝔹 ≝ ∮ ⟨ψ|𝓗|φ⟩ ⇝ ℵ₀ ⊄ ∯ ⌬ " * 400,
     }
     question = "Qual dos projetos é entregue primeiro, o Duna ou o Corvo, e com que orçamento?"
     llm = LLM()
@@ -132,9 +140,12 @@ def prompt() -> None:
         worst = sorted(chunks, key=lambda c: -ingest.estimate(c[0]))[:20]
         assert len(worst) == 20, (name, len(worst))
         llm.reset()
-        llm(production._TOOLS, _prompt(question, [(i, c[0]) for i, c in enumerate(worst)]), num_predict=1,
-            num_ctx=6144)
-        print(f"[5] {name}: {llm.max_prompt_tokens} prompt tokens (limit 4744)")
+        try:
+            llm(production._TOOLS, _prompt(question, [(i, c[0]) for i, c in enumerate(worst)]), num_predict=1,
+                num_ctx=6144)
+            print(f"[5] {name}: {llm.max_prompt_tokens} prompt tokens (limit 4744)")
+        except ollama.ResponseError as error:  # Ollama refuses a prompt over num_ctx
+            print(f"[5] {name}: REFUSED, over 6144 tokens ({error.status_code})")
         time.sleep(1)
 
 

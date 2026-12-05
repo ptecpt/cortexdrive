@@ -8,17 +8,30 @@ from pathlib import Path
 from rich.console import Console
 from rich.markup import escape
 
+from cortex import ingest
 from cortex.engine import CortexEngine
 from cortex.reasoning import MODEL
 
 console = Console()
 
 
+def warn_long(texts: list[str]) -> None:
+    """Facts are stored whole, and a prompt that does not fit the context gets no answer."""
+    long = sum(ingest.estimate(t.strip()) > ingest.CHUNK_TOKENS for t in texts)
+    if long:
+        console.print(f"[yellow]{long} fact(s) longer than about {ingest.CHUNK_TOKENS} tokens: when several are read "
+                      "for one question, they may not fit the model and nothing is answered. Split them, or use "
+                      "--index.[/]")
+
+
 def load_file(engine: CortexEngine, path: Path, replace: bool) -> int:
     """Fill the archive with one fact per line. Never overwrites facts without `replace`."""
     if engine.count() and not replace:
         raise SystemExit(f"The database already holds {engine.count():,} facts. Add --replace to overwrite them.")
-    return engine.build_knowledge(path.read_text(encoding="utf-8-sig").splitlines())
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    kept = engine.build_knowledge(lines)
+    warn_long(lines)
+    return kept
 
 
 def index_folder(engine: CortexEngine, folder: Path) -> None:
@@ -59,6 +72,7 @@ def main() -> None:
                 fact = line[len("/learn"):].strip()
                 if fact:
                     console.print(f"Stored with ID {engine.learn(fact)}.\n")
+                    warn_long([fact])
                 else:
                     console.print("Usage: /learn <fact>\n")
                 continue

@@ -1,9 +1,13 @@
 """Checks for the engine that need no model: the archive is real, the model replies are scripted."""
 
+import json
 import tempfile
 from pathlib import Path
 
-from cortex.engine import NOT_FOUND, CortexEngine
+import httpx
+import ollama
+
+from cortex.engine import NOT_FOUND, TOO_LONG, CortexEngine
 from cortex.fts import FtsArchive
 
 
@@ -96,5 +100,58 @@ with tempfile.TemporaryDirectory() as tmp:
         raise AssertionError("archive replaced without --replace")
     assert engine.count() == 3 and cli.load_file(engine, facts, replace=True) == 1
     engine.close()
+
+    # A line that may not fit beside others is announced; it is still stored whole
+    with cli.console.capture() as said:
+        cli.warn_long(["short fact"])
+    assert said.get() == ""
+    with cli.console.capture() as said:
+        cli.warn_long(["palavra " * 200, "short fact"])
+    assert said.get().startswith("1 fact(s)")
+
+class Refuses(Fake):
+    """Ollama refusing a call."""
+
+    def __init__(self, status, message):
+        super().__init__()
+        self.error = ollama.ResponseError(message, status)
+
+    def __call__(self, system, user, **kw):
+        raise self.error
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    engine = CortexEngine(Path(tmp) / "long.db")
+    engine.learn("Ana was born in Porto.")
+    # A prompt over num_ctx is answered, not raised, by both ways of asking
+    for ask in (engine.ask, engine.ask_routed):
+        engine.llm = Refuses(400, '{"error":"the prompt is longer than the context length currently available"}')
+        res = ask("Where was Ana born?")
+        assert (res.answer, res.sources, res.citations, res.unread) == (TOO_LONG, [], [], False), res
+    engine.llm = Refuses(400, '{"error":"request (7012 tokens) exceeds the available context size (6144 tokens)"}')
+    assert engine.ask("Where was Ana born?").answer == TOO_LONG
+    # Any other refusal still raises
+    for status, message in ((404, "model not found"), (400, "invalid format")):
+        engine.llm = Refuses(status, message)
+        try:
+            engine.ask("Where was Ana born?")
+        except ollama.ResponseError:
+            pass
+        else:
+            raise AssertionError(message)
+    engine.close()
+
+# Every chat request, streamed or not, asks Ollama to refuse an oversized prompt rather than cut it
+client, sent = ollama.chat.__self__, []
+reply = {"model": "m", "message": {"role": "assistant", "content": "ok"}, "done": True}
+real, client._client = client._client, httpx.Client(
+    base_url="http://test", transport=httpx.MockTransport(
+        lambda request: sent.append(json.loads(request.content)) or httpx.Response(200, json=reply)))
+try:
+    ollama.chat(model="m", messages=[])
+    list(ollama.chat(model="m", messages=[], stream=True))
+finally:
+    client._client = real
+assert [body["truncate"] for body in sent] == [False, False], sent
 
 print("test_engine_unit: OK")

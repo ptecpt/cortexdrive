@@ -107,6 +107,10 @@ with tempfile.TemporaryDirectory() as tmp:
     engine.llm = Fake("P", "SEARCH: Ana", found(False), "FINAL: x", "FINAL: x", "FINAL: x", NOTHING, found(False))
     res = engine.ask_routed("Where was Ana born?")
     assert (res.answer, res.sources, res.route) == (NOT_FOUND, [], "deep")
+    # As in ask(): a sub-search that finds nothing is replaced by a search for the question
+    engine.llm = Fake("P", "SEARCH: xyzzy", found(True, "Porto"), "FINAL: Porto", NOTHING, found(True, "Porto"))
+    res = engine.ask_routed("Where was Ana born?")
+    assert (res.answer, res.sources, res.route) == ("Porto", ["Ana was born in Porto."], "deep")
     # ask() is unchanged: no router call, no route
     engine.llm = Fake("SEARCH: Where was Ana born?", "Porto", "FINAL: Porto", '{"operation": "none", "items": []}',
                       "Porto")
