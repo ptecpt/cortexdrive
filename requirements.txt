@@ -1,3 +1,4 @@
 ollama>=0.4
 rich>=13
+pypdf>=5  # reading PDF files with --index
 pyarrow>=14  # eval_reasoning.py only: reads the 2Wiki parquet

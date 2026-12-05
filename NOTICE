@@ -1,2 +1,8 @@
 CortexDrive
 Copyright 2026 CortexDrive contributors
+
+The PTec name and logo (shown in cortex/web.html) are trademarks of PTec. The Apache License does not grant
+permission to use them (see section 6 of the license).
+
+cortex/web.html embeds the Oxanium SemiBold font, Copyright 2019 The Oxanium Project Authors, under the
+SIL Open Font License 1.1 (cortex/OFL-Oxanium.txt). The font is not covered by the Apache License.

@@ -21,11 +21,23 @@ def load_file(engine: CortexEngine, path: Path, replace: bool) -> int:
     return engine.build_knowledge(path.read_text(encoding="utf-8-sig").splitlines())
 
 
+def index_folder(engine: CortexEngine, folder: Path) -> None:
+    try:
+        report = engine.index(folder)
+    except ValueError as error:
+        raise SystemExit(str(error))
+    console.print(f"Indexed: {len(report.added)} new, {len(report.updated)} changed, {len(report.removed)} removed, "
+                  f"{report.unchanged} unchanged, {len(report.skipped)} skipped.")
+    for name, why in report.skipped:
+        console.print(f"[yellow]  skipped {escape(name)}: {escape(why)}[/]")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=Path(__file__).resolve().parent / "data" / "cortex.db")
     parser.add_argument("--load", type=Path, help="text file with one fact per line")
     parser.add_argument("--replace", action="store_true", help="let --load overwrite a database that has facts")
+    parser.add_argument("--index", type=Path, help="folder of .md, .txt, .docx and .pdf files to keep up to date")
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--router", action="store_true",
                         help="experimental: the model picks a creative, fast or multi-step path")
@@ -35,6 +47,8 @@ def main() -> None:
     try:
         if args.load:
             console.print(f"Loaded {load_file(engine, args.load, args.replace):,} facts.")
+        if args.index:
+            index_folder(engine, args.index)
         console.print(f"[bold cyan]CortexDrive[/] | {engine.count():,} facts | model {escape(args.model)}")
         console.print("Commands: /learn <fact> | exit\n")
         while True:
@@ -63,8 +77,13 @@ def main() -> None:
                 console.print()
             else:
                 console.print(f"\n[bold green]Answer:[/] {escape(res.answer)}")
-            for source in res.sources[:5]:
-                console.print(f"[dim]  - {escape(source[:160])}[/]")
+            if res.unread:
+                console.print("[yellow]No excerpts read: this answer does not come from your documents.[/]")
+            if res.sources:
+                console.print("[dim]Excerpts read (not proof of the answer):[/]")
+            for citation, excerpt in res.excerpts():
+                label = f"[{citation}] " if citation else ""
+                console.print(f"[dim]  - {escape(label + ' '.join(excerpt.split())[:160])}[/]")
             path = f"{res.route} path | " if res.route else ""
             console.print(f"[dim]{path}{len(res.sources)} source(s) | {res.llm_calls} model calls | {res.seconds:.1f} s[/]\n")
     except (EOFError, KeyboardInterrupt):

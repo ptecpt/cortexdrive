@@ -29,26 +29,59 @@ pip install -r requirements.txt
 ollama pull qwen3.5:4b
 ```
 
-**3. Load documents and ask questions:**
+**3. Index your documents and ask:**
 
 ```bash
-python cli.py --load examples/facts.txt
+python cli.py --index path/to/your/notes
 ```
 
-This stores the example facts and opens a prompt. Type a question, for instance `In which region was the husband of Ana Silva born?`. The answer comes with the sources it was read from.
+This reads every `.md`, `.txt`, `.docx` and `.pdf` file in the folder (an Obsidian vault works) and opens a prompt. Under each answer come the excerpts the model read, with the file and the section or page:
 
-### Your own documents
+```text
+Question> What is the budget of project Heron?
+Answer: 55000 euros
+Excerpts read (not proof of the answer):
+  - [projects/heron.md § Project Heron > Budget] The approved amount is 55000 euros ...
+```
 
-`--load` takes a plain UTF-8 text file with **one fact or paragraph per line**. PDF and other formats are not read directly.
+Questions can be asked in other languages too, for instance `Qual é o orçamento do projeto Alvorada?`, but the search matches words: ask in the language your documents are written in. Only English and Portuguese have been tried.
+
+### Browser and OpenAI-compatible API
 
 ```bash
-python cli.py --load my_notes.txt --replace   # replace what is stored
-python cli.py                                 # later sessions: just ask
+python server.py
+```
+
+Open <http://127.0.0.1:8710> for a page that shows the answer, the path taken, the time and the excerpts read. Programs that speak the OpenAI API can use `http://127.0.0.1:8710/v1` with any API key:
+
+| Model | What it does |
+| --- | --- |
+| `cortexdrive` | Answers from your documents, as `cli.py` does. |
+| `cortexdrive-router` | Experimental: the same as `cli.py --router`. Only this one streams, and only for writing requests. |
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8710/v1", api_key="unused")
+reply = client.chat.completions.create(model="cortexdrive", messages=[{"role": "user", "content": "Who leads project Heron?"}])
+print(reply.choices[0].message.content)
+```
+
+Only the last user message is used: there is no conversation memory. The server listens on this computer only, has no password, and refuses requests from other web pages; clients that run inside a page of another origin, or in a container, are therefore refused too.
+
+### Keeping documents up to date
+
+```bash
+python cli.py --index path/to/your/notes   # again, after editing: only what changed is redone
+python cli.py                              # later sessions: just ask
 python cli.py --db other.db --model <ollama-model>
-python cli.py --router                         # experimental, see below
+python cli.py --router                     # experimental, see below
+python cli.py --load facts.txt             # one fact per line, instead of a folder
 ```
 
-The database is `data/cortex.db` unless you pass `--db`. `--load` refuses to overwrite a database that already has facts unless you add `--replace`. At the prompt, `/learn <fact>` stores a new fact at once and `exit` quits.
+Running `--index` again redoes only the files whose content changed and removes the deleted ones. A file that cannot be read keeps its previous version and is listed. If the folder is missing or has no documents, nothing is removed. One database indexes one folder. Hidden files and folders, and files over 20 MB, are not read.
+
+The database is `data/cortex.db` unless you pass `--db`. `--load` refuses to overwrite a database that already has facts unless you add `--replace`, which also forgets the indexed folder. At the prompt, `/learn <fact>` stores a new fact at once and `exit` quits.
 
 With `--router` the model first picks a path: writing, translating and chat are answered directly (streamed, without the knowledge base); a one-fact question takes one search and one call; anything else takes an experimental multi-step path that can answer "not found". It is off by default and measured only on small hand-written sets ([design and results, in Portuguese](docs/design/2026-12-04-router-design.md)). From Python: `engine.ask_routed(question)`.
 
@@ -62,6 +95,7 @@ engine.build_knowledge(["Ana was born in Porto.", "Porto is a city in Portugal."
 engine.learn("Rui was born in Faro.")
 response = engine.ask("In which country was Ana born?")
 print(response.answer, response.sources)
+# a folder of documents: engine.index("path/to/notes"), then response.excerpts() gives (citation, excerpt) pairs
 engine.close()
 ```
 
@@ -78,6 +112,8 @@ question ─► search ─► partial answer ─► next search ... ─► all p
 | File | Role |
 | --- | --- |
 | `cortex/fts.py` | The archive: SQLite FTS5 with BM25 ranking. |
+| `cortex/ingest.py` | Reads a folder of documents into short chunks and remembers where each came from. |
+| `server.py`, `cortex/web.html` | The local API and its web page. |
 | `cortex/reasoning.py` | The reasoning configurations; the engine uses `combined` with the planner guard. |
 | `cortex/engine.py` | `CortexEngine`: load knowledge, learn, ask. |
 | `cortex/production.py` | Experimental path without language rules, able to abstain. Used only by the router. |
@@ -94,6 +130,8 @@ python test_engine_unit.py
 python test_reasoning_unit.py
 python test_production_unit.py
 python test_router_unit.py
+python test_ingest_unit.py
+python test_server_unit.py
 ```
 
 Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.
@@ -102,7 +140,10 @@ Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.
 
 - **It can invent.** "Not found" is returned only when the search finds nothing at all for the question. Otherwise the prompts make the model answer, so a question your knowledge does not cover still gets a confident-looking reply. Check the sources.
 - **Context window of 6,144 tokens** (`CortexEngine(..., num_ctx=...)`). Ollama silently cuts a longer prompt, which matters if your paragraphs are much longer than a few hundred words.
-- **Lexical search, not semantic.** Synonyms, paraphrases and translations are not understood. This is the main limit in the evaluation.
+- **Lexical search, not semantic.** Synonyms, paraphrases and translations are not understood, and a misspelled name is not found. This is the main limit in the evaluation.
+- **Documents are cut into short chunks** (about 80 words) so that they fit the context window; a fact can be separated from what it is about. Lines from `--load` and `/learn` are not cut.
+- **An answer can come with nothing read.** In the default mode the model rewrites the searches, sometimes into English; with documents in another language they can find nothing, and it still answers, even when you asked in the documents' language. The command line, page and API flag this ("no excerpts read"). `--router` / `cortexdrive-router` answered "not found" in the cases seen.
+- **Scanned PDFs are not read** (no OCR), and columns and tables in PDFs often come out badly.
 - **Prompts and measurements are in English.** The planner guard also recognises some Portuguese phrases, but no language other than English has been measured.
 - **Answers are short** (a name, a date, yes or no), not explanations.
 - **No updates or forgetting.** `/learn` only adds; contradicting facts are all kept.
@@ -138,4 +179,4 @@ The gain on MuSiQue is significant (McNemar p = 0.0003); on 2WikiMultihopQA ther
 
 ## License
 
-[Apache License 2.0](LICENSE). Dependencies and the language model you run with Ollama have their own licenses.
+[Apache License 2.0](LICENSE). The PTec name and logo and the embedded Oxanium font are not covered by it: see [NOTICE](NOTICE). Dependencies and the language model you run with Ollama have their own licenses.
