@@ -45,9 +45,12 @@ This stores the example facts and opens a prompt. Type a question, for instance 
 python cli.py --load my_notes.txt --replace   # replace what is stored
 python cli.py                                 # later sessions: just ask
 python cli.py --db other.db --model <ollama-model>
+python cli.py --router                         # experimental, see below
 ```
 
 The database is `data/cortex.db` unless you pass `--db`. `--load` refuses to overwrite a database that already has facts unless you add `--replace`. At the prompt, `/learn <fact>` stores a new fact at once and `exit` quits.
+
+With `--router` the model first picks a path: writing, translating and chat are answered directly (streamed, without the knowledge base); a one-fact question takes one search and one call; anything else takes an experimental multi-step path that can answer "not found". It is off by default and measured only on small hand-written sets ([design and results, in Portuguese](docs/design/2026-12-04-router-design.md)). From Python: `engine.ask_routed(question)`.
 
 ### Use it from Python
 
@@ -77,7 +80,8 @@ question ─► search ─► partial answer ─► next search ... ─► all p
 | `cortex/fts.py` | The archive: SQLite FTS5 with BM25 ranking. |
 | `cortex/reasoning.py` | The reasoning configurations; the engine uses `combined` with the planner guard. |
 | `cortex/engine.py` | `CortexEngine`: load knowledge, learn, ask. |
-| `cortex/production.py` | Experimental path without language rules, able to abstain. Not used by the engine. |
+| `cortex/production.py` | Experimental path without language rules, able to abstain. Used only by the router. |
+| `cortex/router.py` | Experimental: picks a creative, one-search or multi-step path (`--router`). |
 
 An earlier version had its own on-disk format (cell addressing by salient words). It was not clearly better than SQLite and used about eleven times more disk, so it was removed; it remains in the git history.
 
@@ -89,6 +93,7 @@ No Ollama needed:
 python test_engine_unit.py
 python test_reasoning_unit.py
 python test_production_unit.py
+python test_router_unit.py
 ```
 
 Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.

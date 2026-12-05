@@ -1,9 +1,9 @@
-"""The 40 invented PT-PT / EN cases: current engine against the production path with abstention (criterion 2).
+"""The 40 invented PT-PT / EN cases: current engine, production path with abstention and, if asked, the router.
 
 Design: docs/design/2026-12-04-limpeza-regras-design.md. The cases were written before the code and are not used to
 tune prompts.
 
-    python -X utf8 analysis/cases40.py [engine] [A2]    # both by default
+    python -X utf8 analysis/cases40.py [engine] [A2] [routed]    # engine and A2 by default
 """
 
 import hashlib
@@ -58,7 +58,7 @@ cases = [json.loads(line) for line in CASES.read_text(encoding="utf-8").splitlin
 print("cases sha256 (LF)", hashlib.sha256(CASES.read_text(encoding="utf-8").encode()).hexdigest()[:12])
 llm = reasoning.LLM()
 llm("Reply: ok", "ok")
-totals = {}
+totals, results = {}, {}
 with tempfile.TemporaryDirectory() as tmp:
     engines = {}
     for lang in ("pt", "en"):
@@ -70,6 +70,12 @@ with tempfile.TemporaryDirectory() as tmp:
             if arm == "engine":
                 got = engine.ask(case["question"]).answer
                 none = abstained(got)
+            elif arm == "routed":
+                res = engine.ask_routed(case["question"])
+                got = res.answer
+                none = got == NOT_FOUND
+                if res.route == "creative":
+                    print(f"  creative: {case['id']} {case['question']}")
             else:
                 llm.reset()
                 ctx = reasoning.Context(partial(llm, num_ctx=NUM_CTX), engine.archive.search, [])
@@ -77,6 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 none = got is None
             ok = none if case["answers"] is None else not none and right(got, case["answers"])
             totals.setdefault((arm, case["lang"], case["tag"]), []).append(ok)
+            results.setdefault(arm, []).append(ok)
             if not ok:
                 print(f"  wrong {arm:6s} {case['id']} {case['question']} -> {got!r}", flush=True)
             time.sleep(1.0)
@@ -86,3 +93,5 @@ for arm in ARMS:
     mine = {k: v for k, v in totals.items() if k[0] == arm}
     parts = "  ".join(f"{lang}/{tag} {sum(v)}/{len(v)}" for (_, lang, tag), v in mine.items())
     print(f"{arm}: {sum(map(sum, mine.values()))}/{len(cases)}  {parts}")
+    none_right = [ok for c, ok in zip(cases, results[arm]) if c["answers"] is None]
+    print(f"{arm}: abstained right {sum(none_right)}/{len(none_right)}")

@@ -76,7 +76,7 @@ def _found(ctx: Context, system: str, question: str, paragraphs: list[tuple[int,
     return text if data.get("found") is True and text else None
 
 
-def _hops(question: str, ctx: Context, max_hops: int = 4) -> list[tuple[int, str]]:
+def _hops(question: str, ctx: Context, yes_no: bool = False, max_hops: int = 4) -> list[tuple[int, str]]:
     """Guarded search -> partial answer -> next search. Returns every paragraph the searches returned."""
     notes: list[str] = []
     asked: set[str] = set()
@@ -88,7 +88,9 @@ def _hops(question: str, ctx: Context, max_hops: int = 4) -> list[tuple[int, str
         nudge = ""
         if notes and plan.upper().startswith("FINAL:"):  # the protocol the planner prompt defines
             final = (plan[6:].replace("*", "").strip().splitlines() or [""])[-1].strip().strip('"').rstrip(".")
-            if nudges < MAX_NUDGES and (last is None or not written(final, list(seen.items()))):
+            # A yes or no is never written in the paragraphs; FINAL only stops, the answer is worked out below
+            unwritten = not yes_no and not written(final, list(seen.items()))
+            if nudges < MAX_NUDGES and (last is None or unwritten):
                 nudge, nudges = _NUDGE, nudges + 1
                 continue
             break
@@ -174,12 +176,12 @@ def wanted(question: str, ctx: Context, operation: str) -> str:
     return {"earlier": "earliest", "later": "latest"}.get(reply, operation)
 
 
-def answer(question: str, ctx: Context, abstain: bool = True) -> str | None:
+def answer(question: str, ctx: Context, abstain: bool = True, yes_no: bool = False) -> str | None:
     """The answer, or None when the paragraphs found do not give one.
 
     abstain=False keeps the evaluation's final prompt, which forbids abstaining: for measuring the cleanup only.
     """
-    paragraphs = _hops(question, ctx)
+    paragraphs = _hops(question, ctx, yes_no)
     ctx.retrieved = {i for i, _ in paragraphs}
     computed = _compare(question, ctx, paragraphs)
     if computed:

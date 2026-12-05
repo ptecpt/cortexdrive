@@ -1,0 +1,71 @@
+"""Cognitive router: the loaded model picks the path with one letter; no word lists.
+
+Design: docs/design/2026-12-04-router-design.md. Every call must use the same num_ctx: Ollama reloads the model
+(about 6 s) when it changes.
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+import ollama
+
+from cortex import production
+from cortex.reasoning import Context
+
+_ROUTER = (
+    "Classify the user's request. The assistant has a knowledge base it can search. Reply with one letter only.\n"
+    "C: an instruction to write, invent, translate or rewrite text, or small talk. A question about facts is never C.\n"
+    "F: one lookup: a fact stated directly about a thing the question names.\n"
+    "Y: like F, but the answer is yes or no.\n"
+    "P: two or more lookups: the question reaches something through another (the painter of a painting, then where "
+    "that painter was born), or compares two things.\n"
+    "S: like P, but the answer is yes or no."
+)
+# letter -> (route, yes/no question)
+ROUTES = {"C": ("creative", False), "F": ("fact", False), "Y": ("fact", True), "P": ("deep", False),
+          "S": ("deep", True)}
+# Naming Portuguese first made English requests come out in Portuguese: the request's language leads
+_CREATIVE = (
+    "Do what the user asks. Always write in the same language as the user's request: an English request gets English. "
+    "If that language is Portuguese, use the European variant (Portugal), not the Brazilian one."
+)
+# shortcut: a longer text is cut here; raise it if users ask for long pieces
+CREATIVE_TOKENS = 800
+
+
+def classify(question: str, llm: Callable[..., str]) -> tuple[str, bool]:
+    """(route, yes/no). Anything but a known letter takes the most careful path."""
+    reply = llm(_ROUTER, question, num_predict=1, presence_penalty=0.0)
+    return ROUTES.get(reply.strip().upper()[:1], ("deep", False))
+
+
+def creative(question: str, model: str, num_ctx: int, on_text: Callable[[str], None] | None = None,
+             chat: Callable = ollama.chat) -> str:
+    """One streamed call with the model's own sampling (the evaluation's temperature 0 is for facts)."""
+    pieces = []
+    for part in chat(model=model, think=False, stream=True,
+                     messages=[{"role": "system", "content": _CREATIVE}, {"role": "user", "content": question}],
+                     options={"num_ctx": num_ctx, "num_predict": CREATIVE_TOKENS}):
+        text = part.message.content
+        if text:
+            pieces.append(text)
+            if on_text:
+                on_text(text)
+    return "".join(pieces).strip()
+
+
+def answer(question: str, ctx: Context, route: str, yes_no: bool) -> tuple[str | None, str]:
+    """(answer or None, path that gave it) for the two factual routes.
+
+    The fast path is one search and one call; it hands over to the deep path when the model finds nothing or, for an
+    open question, when its answer is not written in the paragraphs.
+    shortcut: this does not catch a multi-step question sent here by mistake (it answers with a middle step); only
+    the router's accuracy does.
+    """
+    if route == "fact":
+        paragraphs = ctx.find(question)
+        got = production._found(ctx, production._FINAL, question, paragraphs)
+        if got is not None and (yes_no or production.written(got, paragraphs)):
+            return got, "fact"
+    return production.answer(question, ctx, yes_no=yes_no), "deep"

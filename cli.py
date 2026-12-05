@@ -27,6 +27,8 @@ def main() -> None:
     parser.add_argument("--load", type=Path, help="text file with one fact per line")
     parser.add_argument("--replace", action="store_true", help="let --load overwrite a database that has facts")
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--router", action="store_true",
+                        help="experimental: the model picks a creative, fast or multi-step path")
     args = parser.parse_args()
 
     engine = CortexEngine(args.db, model=args.model)
@@ -46,12 +48,25 @@ def main() -> None:
                 else:
                     console.print("Usage: /learn <fact>\n")
                 continue
-            res = engine.ask(line)
+            streamed = False
+
+            def show(text: str) -> None:
+                nonlocal streamed
+                if not streamed:
+                    console.print("\n[bold green]Answer:[/] ", end="")
+                    streamed = True
+                console.out(text, end="", highlight=False)  # not parsed as markup, even split across pieces
+
+            res = engine.ask_routed(line, show) if args.router else engine.ask(line)
             # Facts and answers are data: escape them so brackets are not read as markup
-            console.print(f"\n[bold green]Answer:[/] {escape(res.answer)}")
+            if streamed:
+                console.print()
+            else:
+                console.print(f"\n[bold green]Answer:[/] {escape(res.answer)}")
             for source in res.sources[:5]:
                 console.print(f"[dim]  - {escape(source[:160])}[/]")
-            console.print(f"[dim]{len(res.sources)} source(s) | {res.llm_calls} model calls | {res.seconds:.1f} s[/]\n")
+            path = f"{res.route} path | " if res.route else ""
+            console.print(f"[dim]{path}{len(res.sources)} source(s) | {res.llm_calls} model calls | {res.seconds:.1f} s[/]\n")
     except (EOFError, KeyboardInterrupt):
         console.print()
     finally:

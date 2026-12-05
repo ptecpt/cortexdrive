@@ -1,0 +1,47 @@
+{"id": "c-pt1", "lang": "pt", "route": "creative", "yes_no": false, "text": "esceve um poemma sobre o outono"}
+{"id": "c-pt2", "lang": "pt", "route": "creative", "yes_no": false, "text": "faz-me uns versos sobre o Tejo"}
+{"id": "c-pt3", "lang": "pt", "route": "creative", "yes_no": false, "text": "inventa uma fábula com um ouriço e uma raposa"}
+{"id": "c-pt4", "lang": "pt", "route": "creative", "yes_no": false, "text": "Traduz para inglês: amanhã vou trabalhar de comboio."}
+{"id": "c-pt5", "lang": "pt", "route": "creative", "yes_no": false, "text": "ola, tudo bem contigo?"}
+{"id": "c-pt6", "lang": "pt", "route": "creative", "yes_no": false, "text": "Podes escrever um email a pedir um dia de ferias?"}
+{"id": "c-pt7", "lang": "pt", "route": "creative", "yes_no": false, "text": "resume esta frase em tres palavras: o gato dormiu a tarde inteira no sofá"}
+{"id": "c-en1", "lang": "en", "route": "creative", "yes_no": false, "text": "wrte a haiku about snow"}
+{"id": "c-en2", "lang": "en", "route": "creative", "yes_no": false, "text": "Make up a bedtime story about a lighthouse."}
+{"id": "c-en3", "lang": "en", "route": "creative", "yes_no": false, "text": "Translate 'see you on Friday' into French."}
+{"id": "c-en4", "lang": "en", "route": "creative", "yes_no": false, "text": "hey, how are you doing today?"}
+{"id": "c-en5", "lang": "en", "route": "creative", "yes_no": false, "text": "Can you draft a polite reply declining an invitation?"}
+{"id": "c-en6", "lang": "en", "route": "creative", "yes_no": false, "text": "give me five names for a bakery"}
+{"id": "f-pt1", "lang": "pt", "route": "fact", "yes_no": false, "text": "Quem escreveu o poema Os Lusíadas?"}
+{"id": "f-pt2", "lang": "pt", "route": "fact", "yes_no": false, "text": "em que ano foi fundada a Cooperativa do Vale Fundo?"}
+{"id": "f-pt3", "lang": "pt", "route": "fact", "yes_no": false, "text": "qal é a capital da ilha de Meruva?"}
+{"id": "f-pt4", "lang": "pt", "route": "fact", "yes_no": false, "text": "Onde nasceu a pintora Idalina Serrão?"}
+{"id": "f-pt5", "lang": "pt", "route": "fact", "yes_no": false, "text": "O comboio das nove para em Sarilhos a que horas?"}
+{"id": "f-en1", "lang": "en", "route": "fact", "yes_no": false, "text": "Who composed the opera The Salt Garden?"}
+{"id": "f-en2", "lang": "en", "route": "fact", "yes_no": false, "text": "wen was the Harrowgate bridge opened?"}
+{"id": "f-en3", "lang": "en", "route": "fact", "yes_no": false, "text": "How tall is the Veldt Tower?"}
+{"id": "f-en4", "lang": "en", "route": "fact", "yes_no": false, "text": "What is the name of the author of the story The Glass Orchard?"}
+{"id": "y-pt1", "lang": "pt", "route": "fact", "yes_no": true, "text": "Portugal faz fronteira com França?"}
+{"id": "y-pt2", "lang": "pt", "route": "fact", "yes_no": true, "text": "O museu de Alverca abre ao domingo?"}
+{"id": "y-pt3", "lang": "pt", "route": "fact", "yes_no": true, "text": "a Idalina Serrão era pintora?"}
+{"id": "y-pt4", "lang": "pt", "route": "fact", "yes_no": true, "text": "existe algum farol na ilha de Meruva?"}
+{"id": "y-en1", "lang": "en", "route": "fact", "yes_no": true, "text": "Is the Veldt Tower made of steel?"}
+{"id": "y-en2", "lang": "en", "route": "fact", "yes_no": true, "text": "did Tobias Wren write The Glass Orchard?"}
+{"id": "y-en3", "lang": "en", "route": "fact", "yes_no": true, "text": "dose the Harrowgate bridge allow lorries?"}
+{"id": "p-pt1", "lang": "pt", "route": "deep", "yes_no": false, "text": "Onde nasceu o realizador do filme A Maré Alta?"}
+{"id": "p-pt2", "lang": "pt", "route": "deep", "yes_no": false, "text": "Qual dos dois museus abriu primeiro, o de Alverca ou o de Sarilhos?"}
+{"id": "p-pt3", "lang": "pt", "route": "deep", "yes_no": false, "text": "qual é a nasionalidade do marido da autora de O Pomar de Vidro?"}
+{"id": "p-pt4", "lang": "pt", "route": "deep", "yes_no": false, "text": "Quantos anos separam a fundação da cooperativa e a da escola onde estudou o seu fundador?"}
+{"id": "p-pt5", "lang": "pt", "route": "deep", "yes_no": false, "text": "Quem viveu mais tempo, Idalina Serrão ou o irmão dela?"}
+{"id": "p-en1", "lang": "en", "route": "deep", "yes_no": false, "text": "Where was the composer of The Salt Garden born?"}
+{"id": "p-en2", "lang": "en", "route": "deep", "yes_no": false, "text": "Which film was released first, Cold Harbour or Night Ferry?"}
+{"id": "p-en3", "lang": "en", "route": "deep", "yes_no": false, "text": "wich director is younger, the one of Cold Harbour or the one of Night Ferry?"}
+{"id": "p-en4", "lang": "en", "route": "deep", "yes_no": false, "text": "What is the capital of the country where the architect of the Veldt Tower was born?"}
+{"id": "p-en5", "lang": "en", "route": "deep", "yes_no": false, "text": "How much longer is the Harrowgate bridge than the Millbrook bridge?"}
+{"id": "s-pt1", "lang": "pt", "route": "deep", "yes_no": true, "text": "Os realizadores de A Maré Alta e de O Cais têm a mesma nacionalidade?"}
+{"id": "s-pt2", "lang": "pt", "route": "deep", "yes_no": true, "text": "O museu de Alverca é mais antigo do que o de Sarilhos?"}
+{"id": "s-pt3", "lang": "pt", "route": "deep", "yes_no": true, "text": "a Idalina e o irmão nasceram na mesma cidade?"}
+{"id": "s-pt4", "lang": "pt", "route": "deep", "yes_no": true, "text": "O autor de O Pomar de Vidro nasceu no mesmo país que o seu marido?"}
+{"id": "s-en1", "lang": "en", "route": "deep", "yes_no": true, "text": "Are both directors of Cold Harbour and Night Ferry from the same country?"}
+{"id": "s-en2", "lang": "en", "route": "deep", "yes_no": true, "text": "Is the Veldt Tower taller than the Millbrook Spire?"}
+{"id": "s-en3", "lang": "en", "route": "deep", "yes_no": true, "text": "was the composer of The Salt Garden born before its librettist?"}
+{"id": "s-en4", "lang": "en", "route": "deep", "yes_no": true, "text": "do Cold Harbour and Night Ferry share a director?"}
