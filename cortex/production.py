@@ -36,10 +36,12 @@ _TOOLS = (
     "same, in the same words for equal things. Use null for anything the paragraphs do not state. Never guess."
 )
 _PART = {"type": ["integer", "null"]}
-_DATE = {"anyOf": [_schema({"year": _PART, "month": _PART, "day": _PART}), {"type": "null"}]}
+_DATE = _schema({"year": _PART, "month": _PART, "day": _PART})
 # The largest JSON allowed, all digits, is about 1,350 tokens (below _EXTRACT_TOKENS).
 # shortcut: as in the evaluation, more than 6 options are cut to 6. Integers have no schema bound: a cut reply is
 # unparsable and falls back to a direct answer.
+# `number` before the text copy and dates never null: with more paragraphs the model wrote the value as text only and
+# the computation silently did not run (docs/design/2026-12-05-escala-design.md)
 _EXTRACTION = _schema(
     {
         "operation": {"type": "string", "enum": ["none", "earliest", "latest", "longest_span", "shortest_span",
@@ -47,8 +49,8 @@ _EXTRACTION = _schema(
         "items": {
             "type": "array",
             "maxItems": 6,
-            "items": _schema({"label": _text(80), "value": {"anyOf": [_text(30), {"type": "null"}]},
-                              "date": _DATE, "end_date": _DATE, "number": {"type": ["number", "null"]}}),
+            "items": _schema({"label": _text(80), "number": {"type": ["number", "null"]},
+                              "value": {"anyOf": [_text(30), {"type": "null"}]}, "date": _DATE, "end_date": _DATE}),
         },
     }
 )
@@ -138,7 +140,7 @@ _NEEDS = {
 
 
 def compute(operation: str, items: list[dict]) -> str | None:
-    """Exact comparison or arithmetic; None unless at least two options have everything the operation needs."""
+    """Exact comparison or arithmetic; None unless at least two options have everything and one of them wins."""
     need = _NEEDS.get(operation)
     if not need or len(items) < 2:
         return None
@@ -155,17 +157,21 @@ def compute(operation: str, items: list[dict]) -> str | None:
         keys = [(e[0] - s[0]) + (e[1] - s[1]) / 12 + (e[2] - s[2]) / 365 for s, e in rows]
     else:
         keys = [row[0] for row in rows]
-    pick = min if operation in ("earliest", "shortest_span") else max
-    return pick(zip(keys, labels))[1]
+    best = (min if operation in ("earliest", "shortest_span") else max)(keys)
+    winners = {label for key, label in zip(keys, labels) if key == best}
+    return winners.pop() if len(winners) == 1 else None  # a tie is not decided by the labels' order
 
 
-def _compare(question: str, ctx: Context, paragraphs: list[tuple[int, str]]) -> str | None:
+def _compare(question: str, ctx: Context, paragraphs: list[tuple[int, str]]) -> tuple[str | None, bool]:
+    """(computed answer, gap): gap is a comparison or sum of two or more options that code could not settle."""
     data = _json(ctx.llm(_TOOLS, _prompt(question, paragraphs), schema=_EXTRACTION, num_predict=_EXTRACT_TOKENS))
     operation = data.get("operation", "none")
     items = [i for i in data.get("items") or [] if isinstance(i, dict)]
-    if operation in ("earliest", "latest") and compute(operation, items):
+    # either end: a tie at one does not settle which the question wants
+    if operation in ("earliest", "latest") and (compute("earliest", items) or compute("latest", items)):
         operation = wanted(question, ctx, operation)
-    return compute(operation, items)
+    computed = compute(operation, items)
+    return computed, computed is None and operation in _NEEDS and len(items) >= 2
 
 
 def wanted(question: str, ctx: Context, operation: str) -> str:
@@ -183,9 +189,9 @@ def answer(question: str, ctx: Context, abstain: bool = True, yes_no: bool = Fal
     """
     paragraphs = _hops(question, ctx, yes_no)
     ctx.retrieved = {i for i, _ in paragraphs}
-    computed = _compare(question, ctx, paragraphs)
+    computed, gap = _compare(question, ctx, paragraphs)
     if computed:
         return computed
-    if abstain:
-        return _found(ctx, _FINAL, question, paragraphs)
+    if abstain:  # asked anyway, the model picked one of the options it had no value for
+        return None if gap else _found(ctx, _FINAL, question, paragraphs)
     return clean_answer(ctx.llm(_GROUNDED, _prompt(question, paragraphs)))

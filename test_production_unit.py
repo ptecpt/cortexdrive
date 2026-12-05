@@ -29,6 +29,15 @@ assert compute("longest_span", [lives[0], item("B", date=d(1950))]) is None
 assert compute("earliest", films[:1]) is None and compute("earliest", []) is None
 assert compute("none", films) is None
 
+# A tie at the end asked for is not decided by the labels' order
+tied = [item("A", date=d(1973)), item("B", date=d(1973))]
+assert compute("earliest", tied) is None and compute("latest", tied) is None
+half = [item("A", date=d(1950)), item("B", date=d(1973)), item("C", date=d(1973))]
+assert compute("earliest", half) == "A" and compute("latest", half) is None
+assert compute("longest_span", [item("A", date=d(1900), end_date=d(1950)), item("B", date=d(1920), end_date=d(1970))]) is None
+# ... but the same option listed twice is not a tie
+assert compute("latest", [item("A", date=d(1973)), item("A", date=d(1973)), item("B", date=d(1900))]) == "A"
+
 # Numbers are JSON numbers: no text is parsed
 assert compute("difference", [item("a", number=7.5), item("b", number=6)]) == "1.5"
 assert compute("sum", [item("a", number=1234567), item("b", number=1)]) == "1234568"
@@ -105,9 +114,21 @@ for wanted, expected in (("earlier", "Harbour"), ("later", "The Younger Son")):
     got, _, calls = run("SEARCH: a", sub(True, "x"), "FINAL: x", "FINAL: x", "FINAL: x", two, json.dumps({"wanted": wanted}))
     assert got == expected and calls[-1][1] == "Question: Onde nasceu a Ana?"
     assert list(calls[-1][2]["properties"]) == ["asks", "wanted"]  # explained before chosen
-# ... not asked when there is nothing to compare; an unreadable reply keeps the extraction's operation
+# A value missing from a comparison or a sum: not found, with no direction call and no final call
+head = ("SEARCH: a", sub(True, "Porto"), "FINAL: Porto")
 one = extraction("latest", item("A", date=d(2008)), item("B"))
-assert run("SEARCH: a", sub(True, "Porto"), "FINAL: Porto", one, sub(True, "Porto"))[0] == "Porto"
+assert run(*head, one)[0] is None
+assert run(*head, extraction("sum", item("a", number=1), item("b")))[0] is None
+assert run(*head, extraction("same", item("a", "x"), item("b")))[0] is None
+# ... abstain=False (measurement only) still makes the final call
+assert run(*head, one, "Porto", abstain=False)[0] == "Porto"
+# ... with fewer than two options there is nothing to compare: the final call answers
+assert run(*head, extraction("latest", item("A", date=d(2008))), sub(True, "Porto"))[0] == "Porto"
+# A tie on the extracted end is not a gap yet when the question wants the other end
+three = extraction("latest", item("A", date=d(1950)), item("B", date=d(1973)), item("C", date=d(1973)))
+assert run(*head, three, json.dumps({"wanted": "earlier"}))[0] == "A"
+assert run(*head, three, json.dumps({"wanted": "later"}))[0] is None
+# An unreadable direction reply keeps the extraction's operation
 assert run("SEARCH: a", sub(True, "Porto"), "FINAL: Porto", two, "")[0] == "Harbour"
 # Cut or broken extraction: direct answer
 assert run("SEARCH: a", sub(True, "Porto"), "FINAL: Porto", '{"operation": "sum", "ite', sub(True, "Porto"))[0] == "Porto"
@@ -116,7 +137,10 @@ assert run("SEARCH: a", sub(True, "Porto"), "FINAL: Porto", '{"operation": "sum"
 items = production._EXTRACTION["properties"]["items"]
 props = items["items"]["properties"]
 assert items["maxItems"] and props["label"]["maxLength"] and props["value"]["anyOf"][0]["maxLength"]
-assert list(props["date"]["anyOf"][0]["properties"]) == ["year", "month", "day"]
+# number before the text copy, and dates always objects: with more paragraphs the model left them null
+assert list(props) == items["items"]["required"] == ["label", "number", "value", "date", "end_date"]
+for key in ("date", "end_date"):
+    assert props[key]["type"] == "object" and list(props[key]["properties"]) == ["year", "month", "day"]
 
 # No linguistic rule: the only regex left is the literal search built from the answer itself
 source = inspect.getsource(production)
