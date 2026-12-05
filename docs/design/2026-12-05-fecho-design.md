@@ -191,6 +191,53 @@ python -X utf8 analysis/final_validation.py report --data <pasta data>
 - Controlo antes de congelar, com `qwen3.5:4b-text` e o código final: 40 casos pela via com router, 39 certas e abstenção em 7 de 8. **Passa.** Um pedido de 5812 tokens com resposta de até 1400 é aceite com `truncate: false`: a opção só recusa pelo tamanho do pedido.
 - Ensaiado com `--smoke` (perguntas já usadas) em todos os blocos menos o `install`, que **não foi exercitado**. O ensaio apanhou e corrigiu um erro do próprio script.
 
+## Resultados da validação pesada (2026-12-05)
+
+Commit `e8c7d86`, Ollama 0.40.21, `qwen3.5:4b-text`, `num_ctx` 6144, das 17:05 às 21:26. `ask` é o de hoje, `ask_routed` o candidato.
+
+### Desvios ao plano
+
+- **Sem pausas** entre perguntas nem arrefecimento entre blocos (decisão do utilizador; um invólucro não versionado pôs `PAUSE_S` e `COOLDOWN_S` a 0).
+- **Blocos por outra ordem:** os curtos primeiro, depois a base de cerca de 9M tokens, o principal no fim.
+- **O 2Wiki do bloco principal não correu** (400 perguntas). O utilizador decidiu parar no fim do MuSiQue **depois de ver os resultados parciais** às 18:34 (107 perguntas; P3 e P7 já falhavam).
+- A corrida foi reiniciada duas vezes (para tirar a hora de paragem e para parar no fim do MuSiQue), retomando as linhas guardadas: 1200 linhas no bloco principal, sem repetidas.
+- **P10 com documentos inventados** (12 gerados para este ensaio e 8 pequenos que já existiam), não documentos reais; paginação simples, sem colunas nem digitalizações.
+- Uma só noite, não duas. O P12 não correu.
+
+### O que passou e o que falhou
+
+| # | Resultado | Valores |
+| --- | --- | --- |
+| P1 | **Falha** (MuSiQue); 2Wiki não corrido | certas (EM) em 600: `ask` 165, `ask_routed` 121; +14/−58, −7,3 pontos, limite inferior −10,0, McNemar p < 0,0001 |
+| P2 | **Falha** | maior pedido 3670 tokens, 0 «texto demasiado longo», 0 erros; uma resposta do modelo bateu no limite de tokens de saída (não é o pedido que não cabe) em 1 pergunta de 600 no `ask` e em 2 no `ask_routed` |
+| P3 | **Falha** | mediana 8,3 s no `ask`, 11,8 s no `ask_routed` (+42 %) |
+| P4 | Passa, à justa | parágrafos escondidos: abstém-se em 71 de 100 (mínimo 70) |
+| P5 | Passa | parágrafos presentes: abstém-se em 25 de 100 (máximo 40); 35 certas |
+| P6 | Passa (só com o bloco do MuSiQue) | privados do `llama-server`, o mesmo processo toda a corrida (registo do Ollama): pico 3831 MB; últimas 50 menos primeiras 50, +105 MB |
+| P7 | **Falha** | 12 de 40 consultas simples para a via profunda (máximo 10); 0 abertas marcadas como sim/não |
+| P8 | Só reportado | facto ausente: abstém-se `ask` em 11 de 30, `ask_routed` em 30 de 30 |
+| P9 | Passa (aceite pelo utilizador) | 60 textos: 0 em língua errada, 0 repetições degeneradas ou cortes. Casos duvidosos, aceites pelo utilizador: `w27 1` repete «panini caldi» três vezes numa lista (o caso mais perto de repetição) e `w02 2` responde a uma quadra com sete estrofes |
+| P10 | Passa (com o desvio acima) | excerto certo entre os lidos em 14 de 15, nos dois modos; 0 erros |
+| P11 | Passa | listar, com e sem streaming, nos dois modelos |
+| P12 | **Não corrido** | |
+
+Sem limiar, no MuSiQue: `ask` respondeu a 504 e acertou 32,7 % dessas; `ask_routed` respondeu a 361 e acertou 33,5 %. O `ask_routed` mandou 585 de 600 pela via profunda e absteve-se 58 vezes por uma conta com um valor em falta. O recurso de pesquisa disparou uma vez em cada.
+
+**P9, só reportado:** quadras com os 4 versos pedidos em 12 de 14 (as duas falhas são o mesmo pedido, «para o aniversario da minha avó»); preâmbulos em 7 textos; os pedidos em português saem muitas vezes em português do Brasil. Os erros por 100 palavras **não foram contados**. Exemplos vistos: palavras que não existem (polaco, francês), um erro de ortografia em inglês («eightth»), construção errada em neerlandês, e uma história inventada apresentada como conhecida (juros compostos).
+
+### Leitura
+
+- **O `ask_routed` não passa a modo por omissão.** Falha P1, P3 e P7: a abster-se mais, não acertou mais quando responde (diferença de 0,8 pontos, não testada) e perdeu respostas certas. Fica experimental (`--router`), como o `README.md` já diz.
+- A vantagem dele é a abstenção quando o facto falta (P8).
+- O P2 também falha no `ask`, o modo atual: 1 pergunta em 600 com uma resposta cortada. Fica como limite conhecido: nada se afina depois de ver resultados.
+
+### Decisões de fecho (utilizador)
+
+- `ask` e `qwen3.5:4b` continuam por omissão; `--router` fica experimental.
+- P9 aceite como passado.
+- `README.md` diz que a validação correu em `qwen3.5:4b-text`.
+- Integrar no `main`, sem push. Antes de tornar público, ensaiar a instalação limpa (P12).
+
 ## Limites conhecidos
 
 - P1 com 600 e 400 perguntas distingue diferenças de cerca de 3 pontos, não menores.

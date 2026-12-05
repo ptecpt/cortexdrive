@@ -93,7 +93,7 @@ Running `--index` again redoes only the files whose content changed and removes 
 
 The database is `data/cortex.db` unless you pass `--db`. `--load` refuses to overwrite a database that already has facts unless you add `--replace`, which also forgets the indexed folder. At the prompt, `/learn <fact>` stores a new fact at once and `exit` quits.
 
-With `--router` the model first picks a path: writing, translating and chat are answered directly (streamed, without the knowledge base); a one-fact question takes one search and one call; anything else takes an experimental multi-step path that can answer "not found". It is off by default and measured only on small hand-written sets ([design and results, in Portuguese](docs/design/2026-12-04-router-design.md)). From Python: `engine.ask_routed(question)`.
+With `--router` the model first picks a path: writing, translating and chat are answered directly (streamed, without the knowledge base); a one-fact question takes one search and one call; anything else takes an experimental multi-step path that can answer "not found". It is off by default ([design and results, in Portuguese](docs/design/2026-12-04-router-design.md)): in the [final validation](#final-validation) it was less accurate and slower than the default, though better at saying "not found". From Python: `engine.ask_routed(question)`.
 
 ### Use it from Python
 
@@ -187,6 +187,23 @@ The engine runs `combined` with a guard that stops the model from answering befo
 | Median s/question, without → with | 6.7 → 8.8 | 6.5 → 7.2 |
 
 The gain on MuSiQue is significant (McNemar p = 0.0003); on 2WikiMultihopQA there is none. These are different questions from the table above, so the two tables cannot be compared. Details, in Portuguese: [design and results](docs/design/2026-12-04-planeador-design.md).
+
+### Final validation
+
+**Run with `qwen3.5:4b-text` (the same model without its image encoder), not with the default `qwen3.5:4b`,** so these numbers do not directly validate the default. Ollama 0.40.21, `num_ctx` 6144, prompt cache off (`LLAMA_ARG_CACHE_RAM=0`, [see above](#memory-turn-off-ollamas-prompt-cache-recommended)), criteria fixed in advance.
+
+| 600 MuSiQue questions not used before | Default | `--router` |
+| --- | --- | --- |
+| Right (exact match) | 165 | 121 |
+| Median s/question | 8.3 | 11.8 |
+| Questions where a model reply hit its output limit | 1 | 2 |
+
+- The router path failed its criteria for accuracy, time and routing (12 of 40 simple queries took the multi-step path). It abstained in 30 of 30 invented cases where the entity is there but the fact is not; the default did in 11.
+- The default failed the "no cut replies" criterion with that 1 question.
+- Not run: the 2WikiMultihopQA half and the clean-install check. The run was stopped after MuSiQue, a choice made after seeing partial results.
+- The document test (right excerpt read in 14 of 15 questions) used generated documents with simple layouts, not real ones.
+
+Everything measured, and the other departures from the plan, in Portuguese: [design and results](docs/design/2026-12-05-fecho-design.md).
 
 ## License
 
