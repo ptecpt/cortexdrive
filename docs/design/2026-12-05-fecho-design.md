@@ -202,7 +202,7 @@ Commit `e8c7d86`, Ollama 0.40.21, `qwen3.5:4b-text`, `num_ctx` 6144, das 17:05 �
 - **O 2Wiki do bloco principal não correu** (400 perguntas). O utilizador decidiu parar no fim do MuSiQue **depois de ver os resultados parciais** às 18:34 (107 perguntas; P3 e P7 já falhavam).
 - A corrida foi reiniciada duas vezes (para tirar a hora de paragem e para parar no fim do MuSiQue), retomando as linhas guardadas: 1200 linhas no bloco principal, sem repetidas.
 - **P10 com documentos inventados** (12 gerados para este ensaio e 8 pequenos que já existiam), não documentos reais; paginação simples, sem colunas nem digitalizações.
-- Uma só noite, não duas. O P12 não correu.
+- Uma só noite, não duas. O P12 correu à parte, depois.
 
 ### O que passou e o que falhou
 
@@ -219,7 +219,7 @@ Commit `e8c7d86`, Ollama 0.40.21, `qwen3.5:4b-text`, `num_ctx` 6144, das 17:05 �
 | P9 | Passa (aceite pelo utilizador) | 60 textos: 0 em língua errada, 0 repetições degeneradas ou cortes. Casos duvidosos, aceites pelo utilizador: `w27 1` repete «panini caldi» três vezes numa lista (o caso mais perto de repetição) e `w02 2` responde a uma quadra com sete estrofes |
 | P10 | Passa (com o desvio acima) | excerto certo entre os lidos em 14 de 15, nos dois modos; 0 erros |
 | P11 | Passa | listar, com e sem streaming, nos dois modelos |
-| P12 | **Não corrido** | |
+| P12 | Passa (corrido depois, ver abaixo) | 41,4 s, 0 passos falhados |
 
 Sem limiar, no MuSiQue: `ask` respondeu a 504 e acertou 32,7 % dessas; `ask_routed` respondeu a 361 e acertou 33,5 %. O `ask_routed` mandou 585 de 600 pela via profunda e absteve-se 58 vezes por uma conta com um valor em falta. O recurso de pesquisa disparou uma vez em cada.
 
@@ -237,6 +237,12 @@ Sem limiar, no MuSiQue: `ask` respondeu a 504 e acertou 32,7 % dessas; `ask_rout
 - P9 aceite como passado.
 - `README.md` diz que a validação correu em `qwen3.5:4b-text`.
 - Integrar no `main`, sem push. Antes de tornar público, ensaiar a instalação limpa (P12).
+
+### P12 (depois do fecho)
+
+Clone local do commit `2613e16`, ambiente novo, pacotes descarregados sem cache, com o `qwen3.5:4b` (o que o `README.md` manda instalar, e não o `-text` do resto da validação), já presente. Clone, ambiente, instalação, indexar e perguntar pela linha de comandos (resposta certa), página web e `test_engine_unit.py`: todos bem, 41,4 s até à página.
+
+À parte, num ambiente novo com o pacote `ollama` 0.6.5: `test_engine_unit.py` passa e, com o `qwen3.5:4b` real, `ask` e `ask_routed` respondem «text is too long» a um pedido demasiado grande. O `git clone` a partir do GitHub não foi ensaiado.
 
 ## Limites conhecidos
 

@@ -200,7 +200,8 @@ The gain on MuSiQue is significant (McNemar p = 0.0003); on 2WikiMultihopQA ther
 
 - The router path failed its criteria for accuracy, time and routing (12 of 40 simple queries took the multi-step path). It abstained in 30 of 30 invented cases where the entity is there but the fact is not; the default did in 11.
 - The default failed the "no cut replies" criterion with that 1 question.
-- Not run: the 2WikiMultihopQA half and the clean-install check. The run was stopped after MuSiQue, a choice made after seeing partial results.
+- Not run: the 2WikiMultihopQA half. The run was stopped after MuSiQue, a choice made after seeing partial results.
+- A clean install from a local clone, with the default `qwen3.5:4b` already downloaded, worked in 41 s (Windows).
 - The document test (right excerpt read in 14 of 15 questions) used generated documents with simple layouts, not real ones.
 
 Everything measured, and the other departures from the plan, in Portuguese: [design and results](docs/design/2026-12-05-fecho-design.md).
