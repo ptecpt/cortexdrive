@@ -25,11 +25,11 @@ _ROUTER = (
 # letter -> (route, yes/no question)
 ROUTES = {"C": ("creative", False), "F": ("fact", False), "Y": ("fact", True), "P": ("deep", False),
           "S": ("deep", True)}
-# Naming Portuguese first made English requests come out in Portuguese: the request's language leads
-_CREATIVE = (
-    "Do what the user asks. Always write in the same language as the user's request: an English request gets English. "
-    "If that language is Portuguese, use the European variant (Portugal), not the Brazilian one."
-)
+# No language is named here: naming one pulled it into unrelated replies
+_CREATIVE = "Do what the user asks, and nothing more. Always write in the same language as the user's request."
+# Replaces the model's own sampling (temperature 1, top_p 0.95, presence_penalty 1.5): the two changes together cut
+# the writing errors, neither did alone (docs/design/2026-12-05-eficiencia-design.md)
+CREATIVE_SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 0.0}
 # shortcut: a longer text is cut here; raise it if users ask for long pieces
 CREATIVE_TOKENS = 800
 
@@ -42,11 +42,11 @@ def classify(question: str, llm: Callable[..., str]) -> tuple[str, bool]:
 
 def creative(question: str, model: str, num_ctx: int, on_text: Callable[[str], None] | None = None,
              chat: Callable = ollama.chat) -> str:
-    """One streamed call with the model's own sampling (the evaluation's temperature 0 is for facts)."""
+    """One streamed call with writing sampling (the evaluation's temperature 0 is for facts)."""
     pieces = []
     for part in chat(model=model, think=False, stream=True,
                      messages=[{"role": "system", "content": _CREATIVE}, {"role": "user", "content": question}],
-                     options={"num_ctx": num_ctx, "num_predict": CREATIVE_TOKENS}):
+                     options={"num_ctx": num_ctx, "num_predict": CREATIVE_TOKENS, **CREATIVE_SAMPLING}):
         text = part.message.content
         if text:
             pieces.append(text)

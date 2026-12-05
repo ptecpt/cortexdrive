@@ -18,7 +18,9 @@ for reply, expected in (("C", ("creative", False)), ("f", ("fact", False)), (" Y
 
 
 def chat(**kw):
-    assert kw["stream"] and kw["options"] == {"num_ctx": 6144, "num_predict": router.CREATIVE_TOKENS}
+    # the sampling replaces the model's own: presence_penalty 1.5 at temperature 1 wrote invented words
+    assert kw["stream"] and kw["options"] == {"num_ctx": 6144, "num_predict": router.CREATIVE_TOKENS,
+                                              "temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 0.0}
     return iter(SimpleNamespace(message=SimpleNamespace(content=c)) for c in ("O mar", "", " é azul.\n"))
 
 
