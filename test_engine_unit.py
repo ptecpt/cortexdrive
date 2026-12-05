@@ -48,6 +48,19 @@ with tempfile.TemporaryDirectory() as tmp:
     res = engine.ask("Where was Ana born?")
     assert (res.answer, res.sources, res.llm_calls) == ("Porto", ["Ana was born in Porto."], 6)
 
+    # A sub-search with no hits (here in another language) reads what the question itself finds
+    engine.llm = Fake("SEARCH: Onde nasceu?", "Porto", "FINAL: Porto", nothing, "Porto")
+    res = engine.ask("Where was Ana born?")
+    assert (res.answer, res.sources) == ("Porto", ["Ana was born in Porto."]), res
+
+    # Still nothing read: not found, whatever the model wrote
+    real = engine.archive.search
+    engine.archive.search = lambda query, k=5: real(query, k) if k == 1 else []
+    engine.llm = Fake("SEARCH: x", "12", "FINAL: 12", "FINAL: 12", "FINAL: 12", nothing, "12")
+    res = engine.ask("Where was Ana born?")
+    assert (res.answer, res.sources, res.unread) == (NOT_FOUND, [], False), res
+    engine.archive.search = real
+
     # No word of the question in the archive, or no words at all: not found without the model
     engine.llm = Fake()
     assert engine.ask("Zebra quantum?").answer == NOT_FOUND and engine.ask("???").answer == NOT_FOUND

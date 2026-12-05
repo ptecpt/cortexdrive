@@ -154,3 +154,11 @@ Corpus de 28 ficheiros (64 blocos) e 40 perguntas escritos antes do código (sha
 - **Acrescentado por isso:** a linha de comandos, a página e a API avisam quando uma resposta não leu nenhum excerto. `ask` não mudou.
 
 **Ficam para a validação pesada no fim:** o que está nos critérios, o defeito acima numa amostra maior, e a correção dele (pesquisar com a pergunta original ou abster-se sem excertos muda o que `ask` faz: decisão do utilizador).
+
+## Correção depois da validação (decisão do utilizador)
+
+O defeito acima foi corrigido em `ask`, o que revê o critério 12: uma sub-pesquisa que não encontra nada é substituída pela pesquisa da própria pergunta, e se nada for lido a resposta é "não encontrado". `reasoning.py` não mudou, por isso a avaliação continua comparável.
+
+- As mesmas 20 perguntas: 18 certas e citadas (antes 16), as 2 em português incluídas. É indicativo: a correção foi feita a olhar para elas. Ficam as 2 "Wen …".
+- 3 perguntas sem resposta nos documentos: o modelo disse, por palavras suas, que não há informação. Continua a poder inventar quando lê excertos.
+- **Para a validação pesada:** o efeito do recurso no MuSiQue e 2Wiki através do motor, e invenções com excertos lidos sem a resposta.

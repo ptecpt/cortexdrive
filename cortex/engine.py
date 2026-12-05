@@ -75,15 +75,17 @@ class CortexEngine:
     def ask(self, question: str) -> CortexResponse:
         """Answer from the archive.
 
-        "Not found" only when the search has nothing for the question. Otherwise the measured prompts apply, which
-        forbid abstaining: the model can invent an answer to a question the archive does not cover.
+        A sub-search that finds nothing (the planner may write it in another language than the documents) is
+        replaced by a search for the question itself. "Not found" when that has nothing either, or when nothing was
+        read. Otherwise the measured prompts apply, which forbid abstaining: the model can still invent an answer to
+        a question the paragraphs read do not cover.
         """
         t0 = time.perf_counter()
         self.llm.reset()
         found: dict[int, str] = {}
 
         def search(query: str, k: int) -> list[tuple[int, str]]:
-            hits = self.archive.search(query, k)
+            hits = self.archive.search(query, k) or self.archive.search(question, k)
             found.update(hits)
             return hits
 
@@ -92,6 +94,8 @@ class CortexEngine:
             ctx = reasoning.Context(partial(self.llm, num_ctx=self.num_ctx), search, [])
             answer = reasoning.combined(question, ctx, guard=True)
             ids = sorted(ctx.retrieved)
+            if not ids:  # nothing read: whatever the model wrote does not come from the archive
+                answer = NOT_FOUND
         return CortexResponse(question, answer, [found[i] for i in ids], time.perf_counter() - t0, self.llm.calls,
                               citations=ingest.citations(self.archive.con, ids))
 

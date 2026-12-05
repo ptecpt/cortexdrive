@@ -138,11 +138,11 @@ Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.
 
 ## Limitations
 
-- **It can invent.** "Not found" is returned only when the search finds nothing at all for the question. Otherwise the prompts make the model answer, so a question your knowledge does not cover still gets a confident-looking reply. Check the sources.
+- **It can invent.** "Not found" is returned only when nothing was read for the question. Otherwise the prompts make the model answer, so a question your knowledge does not cover still gets a confident-looking reply. Check the sources.
 - **Context window of 6,144 tokens** (`CortexEngine(..., num_ctx=...)`). Ollama silently cuts a longer prompt, which matters if your paragraphs are much longer than a few hundred words.
 - **Lexical search, not semantic.** Synonyms, paraphrases and translations are not understood, and a misspelled name is not found. This is the main limit in the evaluation.
 - **Documents are cut into short chunks** (about 80 words) so that they fit the context window; a fact can be separated from what it is about. Lines from `--load` and `/learn` are not cut.
-- **An answer can come with nothing read.** In the default mode the model rewrites the searches, sometimes into English; with documents in another language they can find nothing, and it still answers, even when you asked in the documents' language. The command line, page and API flag this ("no excerpts read"). `--router` / `cortexdrive-router` answered "not found" in the cases seen.
+- **The model rewrites the searches, sometimes into English.** In the default mode, a search that finds nothing is replaced by one with your own question, and the answer is "not found" if nothing was read at all.
 - **Scanned PDFs are not read** (no OCR), and columns and tables in PDFs often come out badly.
 - **Prompts and measurements are in English.** The planner guard also recognises some Portuguese phrases, but no language other than English has been measured.
 - **Answers are short** (a name, a date, yes or no), not explanations.
