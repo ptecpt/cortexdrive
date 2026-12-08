@@ -14,10 +14,12 @@ _CREATE = "CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts USING fts5(text, tokeniz
 
 
 class FtsArchive:
-    def __init__(self, path: str | Path, max_df: int | None = None) -> None:
+    def __init__(self, path: str | Path, max_df: int | None = None, prefixes: bool = False) -> None:
+        """With `prefixes` a longer word is also searched without its last two letters (plurals, conjugations)."""
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.con = sqlite3.connect(str(path))
         self.max_df = max_df
+        self.prefixes = prefixes
         self._df: dict[str, int] | None = None
 
     def build(self, texts: list[str]) -> None:
@@ -59,9 +61,13 @@ class FtsArchive:
             words = [w for w in words if df.get(normalize_text(w), 0) <= self.max_df] or words
         if not words:
             return []
+        terms = [f'"{w}"' for w in words]
+        if self.prefixes:
+            # shortcut: suits languages that change word endings; others only gain nothing
+            terms += [f'"{w[:max(4, len(w) - 2)]}"*' for w in words if len(w) >= 5 and w.isalpha()]
         return self.con.execute(
             "SELECT rowid, text FROM facts_fts WHERE facts_fts MATCH ? ORDER BY bm25(facts_fts) LIMIT ?",
-            (" OR ".join(f'"{w}"' for w in words), k),
+            (" OR ".join(terms), k),
         ).fetchall()
 
     def close(self) -> None:

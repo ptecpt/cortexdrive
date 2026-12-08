@@ -63,8 +63,7 @@ def answer(question: str, ctx: Context, route: str, yes_no: bool) -> tuple[str |
     shortcut: this does not catch a multi-step question sent here by mistake (it answers with a middle step); only
     the router's accuracy does.
     """
-    if route == "fact":
-        paragraphs = ctx.find(question)
+    if route == "fact" and (paragraphs := ctx.find(question)):
         got = production._found(ctx, production._FINAL, question, paragraphs)
         if got is not None and (yes_no or production.written(got, paragraphs)):
             return got, "fact"

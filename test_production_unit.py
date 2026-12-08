@@ -61,7 +61,7 @@ def search(query, k):
     return [(7, "A Ana nasceu no Porto.")]
 
 
-def run(*replies, abstain=True, question="Onde nasceu a Ana?"):
+def run(*replies, abstain=True, question="A, B, C, a, b, The Younger Son, Harbour?"):
     """(answer, number of searches, calls as (system, user, schema))."""
     queue, asked, calls = list(replies), [], []
 
@@ -88,17 +88,17 @@ nothing = extraction("none")
 # found=false in a sub-answer: noted as "not found" and the FINAL after it is rejected once
 got, searches, calls = run("SEARCH: a", sub(False, "?"), "FINAL: Porto", "SEARCH: b", sub(True, "Porto"),
                            "FINAL: Porto", nothing, sub(True, "Porto"))
-assert (got, searches) == ("Porto", 2)
+assert (got, searches) == ("Porto", 3)
 plans = [u for s, u, _ in calls if "search engine" in s]
 assert "- a -> not found" in plans[1] and ["did not complete" in u for u in plans] == [False, False, True, False]
 # The sub-answer prompt allows found=false (it must not be the prompt that forbids abstaining)
 assert "never say" not in calls[1][0] and calls[1][2]["properties"]["answer"]["maxLength"]
 assert list(calls[1][2]["properties"]) == ["answer", "found"]  # the order the model generates them in
 # A FINAL that is not written in the paragraphs is rejected, yes/no included; at most 2 nudges
-assert run("SEARCH: a", sub(True, "x"), "FINAL: yes", "FINAL: yes", "FINAL: yes", nothing, sub(True, "yes"))[:2] == ("yes", 1)
+assert run("SEARCH: a", sub(True, "x"), "FINAL: yes", "FINAL: yes", "FINAL: yes", nothing, sub(True, "yes"))[:2] == ("yes", 2)
 # A repeated sub-question is nudged too; never more than 4 searches
-assert run("SEARCH: a", sub(True, "x"), "SEARCH: a", "SEARCH: a", "SEARCH: a", nothing, sub(True, "x"))[:2] == ("x", 1)
-assert run(*[r for s in "abcd" for r in (f"SEARCH: {s}", sub(False))], nothing, sub(False))[:2] == (None, 4)
+assert run("SEARCH: a", sub(True, "x"), "SEARCH: a", "SEARCH: a", "SEARCH: a", nothing, sub(True, "x"))[:2] == ("x", 2)
+assert run(*[r for s in "abcd" for r in (f"SEARCH: {s}", sub(False))], nothing, sub(False))[:2] == (None, 5)
 
 # Abstention: found=false, a blank answer or unparsable JSON give None
 head = ("SEARCH: a", sub(True, "Porto"), "FINAL: Porto", nothing)
@@ -112,7 +112,7 @@ assert got == "Porto" and "never say" in calls[-1][0] and calls[-1][2] is None
 two = extraction("earliest", item("The Younger Son", date=d(2008)), item("Harbour", date=d(1993)))
 for wanted, expected in (("earlier", "Harbour"), ("later", "The Younger Son")):
     got, _, calls = run("SEARCH: a", sub(True, "x"), "FINAL: x", "FINAL: x", "FINAL: x", two, json.dumps({"wanted": wanted}))
-    assert got == expected and calls[-1][1] == "Question: Onde nasceu a Ana?"
+    assert got == expected and calls[-1][1] == "Question: A, B, C, a, b, The Younger Son, Harbour?"
     assert list(calls[-1][2]["properties"]) == ["asks", "wanted"]  # explained before chosen
 # A value missing from a comparison or a sum: not found, with no direction call and no final call
 head = ("SEARCH: a", sub(True, "Porto"), "FINAL: Porto")
@@ -132,6 +132,34 @@ assert run(*head, three, json.dumps({"wanted": "later"}))[0] is None
 assert run("SEARCH: a", sub(True, "Porto"), "FINAL: Porto", two, "")[0] == "Harbour"
 # Cut or broken extraction: direct answer
 assert run("SEARCH: a", sub(True, "Porto"), "FINAL: Porto", '{"operation": "sum", "ite', sub(True, "Porto"))[0] == "Porto"
+
+# largest / smallest: numbers compared by code
+boats = [item("Farol", number=186000), item("Ponte", number=74500)]
+assert compute("largest", boats) == "Farol" and compute("smallest", boats) == "Ponte"
+assert compute("largest", [boats[0], item("Ponte")]) is None and compute("largest", boats[:1]) is None
+assert compute("smallest", [item("a", number=1), item("b", number=1)]) is None
+assert {"largest", "smallest"} <= set(production._EXTRACTION["properties"]["operation"]["enum"])
+
+# The question's own paragraphs are always read, first, and never more than MAX_PARAGRAPHS in all
+queue = [r for s in "abcd" for r in (f"SEARCH: {s}", sub(False))] + [nothing, sub(True, "x")]
+hits = {q: [(n * 10 + i, f"t{n}{i}") for i in range(6)] for n, q in enumerate(["Q?", "a", "b", "c", "d"])}
+ctx = Context(lambda *a, **kw: queue.pop(0), lambda q, k: hits[q], [])
+assert answer("Q?", ctx) == "x"
+assert len(ctx.retrieved) == production.MAX_PARAGRAPHS == 20 and {0, 1, 2, 3, 4, 5} <= ctx.retrieved
+# Nothing read at all: None, with no extraction and no final call
+queue = ["SEARCH: a", sub(True, "yes"), "FINAL: yes", "FINAL: yes", "FINAL: yes"]
+ctx = Context(lambda *a, **kw: queue.pop(0), lambda q, k: [], [])
+assert answer("Q?", ctx) is None and not queue
+
+# Code computes only between options the question names; otherwise the final call answers
+named = production._named
+assert named("os orçamentos do Farol e do Ponte?", [item("Projeto Farol"), item("Projeto Ponte")])
+assert named("Who is older, Ana or Rui?", [item("Ana"), item("Rui")])
+assert not named("em quanto tempo tenho de avisar o roubo do portátil?",
+                 [item("portátil"), item("cópias de segurança do servidor")])
+assert not named("Quanto recebo por 200 km?", [item("almoço"), item("jantar")])
+odd = extraction("sum", item("almoço", number=14), item("jantar", number=19))
+assert run("SEARCH: a", sub(True, "Porto"), "FINAL: Porto", odd, sub(True, "Porto"))[0] == "Porto"
 
 # Bounds: every string and the item list; dates are {year, month, day}
 items = production._EXTRACTION["properties"]["items"]

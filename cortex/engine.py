@@ -1,7 +1,6 @@
-"""CortexEngine: a SQLite FTS5 archive (knowledge) plus the guarded `combined` reasoning loop (small local model).
+"""CortexEngine: a SQLite FTS5 archive (knowledge) plus the multi-step path of cortex.production (small local model).
 
-`combined` is the configuration measured in docs/parte-c-resultados.md; the engine runs it with the planner guard
-(docs/design/2026-12-04-planeador-design.md).
+The path measured in docs/parte-c-resultados.md (`reasoning.combined`) is kept for the evaluation only.
 """
 
 from __future__ import annotations
@@ -91,7 +90,7 @@ def _answer_too_long(ask: Callable[..., CortexResponse]) -> Callable[..., Cortex
 class CortexEngine:
     def __init__(self, path: str | Path, model: str = reasoning.MODEL, num_ctx: int = NUM_CTX) -> None:
         _refuse_oversize()
-        self.archive = FtsArchive(path)
+        self.archive = FtsArchive(path, prefixes=True)
         self.llm = reasoning.LLM(model)
         self.num_ctx = num_ctx
 
@@ -127,30 +126,25 @@ class CortexEngine:
 
     @_answer_too_long
     def ask(self, question: str) -> CortexResponse:
-        """Answer from the archive.
-
-        "Not found" when the question's own search has nothing, or when nothing was read. Otherwise the measured
-        prompts apply, which forbid abstaining: the model can still invent an answer to a question the paragraphs read
-        do not cover.
-        """
+        """Answer from the archive, or "not found" when what was read does not give the answer."""
         t0 = time.perf_counter()
         self.llm.reset()
         found: dict[int, str] = {}
-        answer, ids = NOT_FOUND, []
-        if self.count() and self.archive.search(question, 1):
+        answer, ids = None, []
+        if self.count():
             ctx = reasoning.Context(partial(self.llm, num_ctx=self.num_ctx), self._searcher(question, found), [])
-            answer = reasoning.combined(question, ctx, guard=True)
-            ids = sorted(ctx.retrieved)
-            if not ids:  # nothing read: whatever the model wrote does not come from the archive
-                answer = NOT_FOUND
-        return CortexResponse(question, answer, [found[i] for i in ids], time.perf_counter() - t0, self.llm.calls,
+            answer = production.answer(question, ctx)
+            if answer is not None:
+                ids = sorted(ctx.retrieved)
+        return CortexResponse(question, NOT_FOUND if answer is None else answer, [found[i] for i in ids],
+                              time.perf_counter() - t0, self.llm.calls,
                               citations=ingest.citations(self.archive.con, ids))
 
     @_answer_too_long
     def ask_routed(self, question: str, on_text: Callable[[str], None] | None = None) -> CortexResponse:
         """Opt-in: the model picks the path (docs/design/2026-12-04-router-design.md).
 
-        Creative requests skip the archive and reach `on_text` as they are written. Factual ones can abstain.
+        Creative requests skip the archive and reach `on_text` as they are written.
         """
         t0 = time.perf_counter()
         self.llm.reset()
@@ -160,7 +154,7 @@ class CortexEngine:
         if route == "creative":
             answer = router.creative(question, self.llm.model, self.num_ctx, on_text)
             self.llm.calls += 1
-        elif self.count() and self.archive.search(question, 1):
+        elif self.count():
             ctx = reasoning.Context(llm, self._searcher(question, found), [])
             answer, route = router.answer(question, ctx, route, yes_no)
             if answer is not None:

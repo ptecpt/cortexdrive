@@ -53,16 +53,16 @@ assert run("fact", True, found(True, "yes")) == (("yes", "fact"), 1)
 # Nothing found, or an open answer that is not written: the deep path takes over
 deep = ("SEARCH: a", found(True, "Porto"), "FINAL: Porto", NOTHING, found(True, "Porto"))
 for first in (found(False), found(True, "Lisboa")):
-    assert run("fact", False, first, *deep) == (("Porto", "deep"), 2), first
-assert run("deep", False, *deep) == (("Porto", "deep"), 1)
+    assert run("fact", False, first, *deep) == (("Porto", "deep"), 3), first
+assert run("deep", False, *deep) == (("Porto", "deep"), 2)
 # Deep path, yes/no question: FINAL is taken at once; an open question gets the planner asked again
 yes = ("SEARCH: a", found(True, "Porto"), "FINAL: yes", NOTHING, found(True, "yes"))
-assert run("deep", True, *yes) == (("yes", "deep"), 1)
+assert run("deep", True, *yes) == (("yes", "deep"), 2)
 assert run("deep", False, "SEARCH: a", found(True, "Porto"), "FINAL: yes", "FINAL: yes", "FINAL: yes", NOTHING,
-           found(False)) == ((None, "deep"), 1)
+           found(False)) == ((None, "deep"), 2)
 # ... but not right after a sub-question that found nothing
 assert run("deep", True, "SEARCH: a", found(False), "FINAL: no", "SEARCH: b", found(True, "x"), "FINAL: no",
-           NOTHING, found(True, "no")) == (("no", "deep"), 2)
+           NOTHING, found(True, "no")) == (("no", "deep"), 3)
 assert production.answer.__defaults__ == (True, False)  # the router's flag is off unless given
 
 
@@ -111,9 +111,9 @@ with tempfile.TemporaryDirectory() as tmp:
     engine.llm = Fake("P", "SEARCH: xyzzy", found(True, "Porto"), "FINAL: Porto", NOTHING, found(True, "Porto"))
     res = engine.ask_routed("Where was Ana born?")
     assert (res.answer, res.sources, res.route) == ("Porto", ["Ana was born in Porto."], "deep")
-    # ask() is unchanged: no router call, no route
-    engine.llm = Fake("SEARCH: Where was Ana born?", "Porto", "FINAL: Porto", '{"operation": "none", "items": []}',
-                      "Porto")
+    # ask(): the same deep path, with no router call and no route
+    engine.llm = Fake("SEARCH: Where was Ana born?", found(True, "Porto"), "FINAL: Porto", NOTHING,
+                      found(True, "Porto"))
     res = engine.ask("Where was Ana born?")
     assert (res.answer, res.route, res.llm_calls) == ("Porto", "", 5)
     engine.close()

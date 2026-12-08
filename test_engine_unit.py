@@ -46,34 +46,47 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         raise AssertionError("empty fact accepted")
 
-    nothing = '{"operation": "none", "items": [], "answer": ""}'
+    nothing = '{"operation": "none", "items": []}'
+
+    def found(ok, text=""):
+        return json.dumps({"found": ok, "answer": text})
+
     # The planner guard is on: a FINAL that is not in the paragraphs gets the planner asked again
-    engine.llm = Fake("SEARCH: Where was Ana born?", "Porto", "FINAL: x", "FINAL: Porto", nothing, "Porto")
+    engine.llm = Fake("SEARCH: Where was Ana born?", found(True, "Porto"), "FINAL: x", "FINAL: Porto", nothing,
+                      found(True, "Porto"))
     res = engine.ask("Where was Ana born?")
     assert (res.answer, res.sources, res.llm_calls) == ("Porto", ["Ana was born in Porto."], 6)
 
-    # A sub-search with no hits (here in another language) reads what the question itself finds
-    engine.llm = Fake("SEARCH: Onde nasceu?", "Porto", "FINAL: Porto", nothing, "Porto")
-    res = engine.ask("Where was Ana born?")
+    # The paragraphs do not give it: not found, no sources
+    engine.llm = Fake("SEARCH: Ana", found(False), "FINAL: x", "FINAL: x", "FINAL: x", nothing, found(False))
+    res = engine.ask("Does Ana have a gym?")
+    assert (res.answer, res.sources, res.citations) == (NOT_FOUND, [], []), res
+
+    # No word of the question in the archive: the planner may still find it with other words
+    engine.llm = Fake("SEARCH: Ana born", found(True, "Porto"), "FINAL: Porto", nothing, found(True, "Porto"))
+    res = engine.ask("Qual é a terra natal dela?")
     assert (res.answer, res.sources) == ("Porto", ["Ana was born in Porto."]), res
 
-    # Still nothing read: not found, whatever the model wrote
-    real = engine.archive.search
-    engine.archive.search = lambda query, k=5: real(query, k) if k == 1 else []
-    engine.llm = Fake("SEARCH: x", "12", "FINAL: 12", "FINAL: 12", "FINAL: 12", nothing, "12")
-    res = engine.ask("Where was Ana born?")
+    # Nothing read by any search: not found, whatever the model wrote
+    engine.llm = Fake("SEARCH: x", found(True, "12"), "FINAL: 12", "FINAL: 12", "FINAL: 12")
+    res = engine.ask("Zebra quantum?")
     assert (res.answer, res.sources, res.unread) == (NOT_FOUND, [], False), res
-    engine.archive.search = real
-
-    # No word of the question in the archive, or no words at all: not found without the model
-    engine.llm = Fake()
-    assert engine.ask("Zebra quantum?").answer == NOT_FOUND and engine.ask("???").answer == NOT_FOUND
 
     # build_knowledge replaces everything and skips blank lines; learn appends after it
     assert engine.build_knowledge(["Rui lives in Faro.", "  ", "Eva lives in Braga."]) == 2
     engine.learn("Ivo lives in Beja.")
     assert engine.count() == 3
     engine.close()
+
+    # The engine's archive also matches other forms of a word; the evaluation's does not
+    forms = FtsArchive(Path(tmp) / "forms.db", prefixes=True)
+    forms.build(["Descontos especiais.", "A equipa é chefiada por Rita.", "Casa azul."])
+    assert [i for i, _ in forms.search("desconto")] == [0] and [i for i, _ in forms.search("chefia")] == [1]
+    assert [i for i, _ in forms.search("orçamentos casas")] == [2]
+    forms.close()
+    plain = FtsArchive(Path(tmp) / "forms.db")
+    assert plain.search("desconto") == []
+    plain.close()
 
     # A build that fails half way keeps the previous content
     archive = FtsArchive(path)

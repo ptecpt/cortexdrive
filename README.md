@@ -93,7 +93,7 @@ Running `--index` again redoes only the files whose content changed and removes 
 
 The database is `data/cortex.db` unless you pass `--db`. `--load` refuses to overwrite a database that already has facts unless you add `--replace`, which also forgets the indexed folder. At the prompt, `/learn <fact>` stores a new fact at once and `exit` quits.
 
-With `--router` the model first picks a path: writing, translating and chat are answered directly (streamed, without the knowledge base); a one-fact question takes one search and one call; anything else takes an experimental multi-step path that can answer "not found". It is off by default ([design and results, in Portuguese](docs/design/2026-12-04-router-design.md)): in the [final validation](#final-validation) it was less accurate and slower than the default, though better at saying "not found". From Python: `engine.ask_routed(question)`.
+With `--router` the model first picks a path: writing, translating and chat are answered directly (streamed, without the knowledge base); a one-fact question takes one search and one call; anything else takes the same multi-step path as the default. It is off by default ([design and results, in Portuguese](docs/design/2026-12-04-router-design.md)). From Python: `engine.ask_routed(question)`.
 
 ### Use it from Python
 
@@ -124,9 +124,9 @@ question ─► search ─► partial answer ─► next search ... ─► all p
 | `cortex/fts.py` | The archive: SQLite FTS5 with BM25 ranking. |
 | `cortex/ingest.py` | Reads a folder of documents into short chunks and remembers where each came from. |
 | `server.py`, `cortex/web.html` | The local API and its web page. |
-| `cortex/reasoning.py` | The reasoning configurations; the engine uses `combined` with the planner guard. |
+| `cortex/reasoning.py` | The reasoning configurations measured in the evaluation. |
 | `cortex/engine.py` | `CortexEngine`: load knowledge, learn, ask. |
-| `cortex/production.py` | Experimental path without language rules, able to abstain. Used only by the router. |
+| `cortex/production.py` | The engine's multi-step path: no language rules, able to answer "not found". |
 | `cortex/router.py` | Experimental: picks a creative, one-search or multi-step path (`--router`). |
 
 An earlier version had its own on-disk format (cell addressing by salient words). It was not clearly better than SQLite and used about eleven times more disk, so it was removed; it remains in the git history.
@@ -148,14 +148,14 @@ Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.
 
 ## Limitations
 
-- **It can invent.** "Not found" is returned only when nothing was read for the question. Otherwise the prompts make the model answer, so a question your knowledge does not cover still gets a confident-looking reply. Check the sources.
+- **It can still be wrong.** The model is asked to answer "not found" when what it read does not give the answer, but it can misread, invent, or answer with a step on the way (a job title where a name was wanted). Check the sources.
 - **Context window of 6,144 tokens** (`CortexEngine(..., num_ctx=...)`). When what has to be read does not fit, the answer is "The text is too long for the model" instead of a guess from a cut text. This matters if your paragraphs are much longer than a few hundred words; `cli.py` warns about such lines in `--load` and `/learn`.
 - **The size of document chunks is estimated**, and the estimate is too low for emoji-heavy text, mathematical symbols and some scripts (Ethiopic and Tibetan were measured): such documents can give the "too long" answer or a cut reply.
-- **Lexical search, not semantic.** Synonyms, paraphrases and translations are not understood, and a misspelled name is not found. This is the main limit in the evaluation.
+- **Lexical search, not semantic.** Words of five letters or more also match without their last two letters (plurals, verb endings), but synonyms, paraphrases and translations are not understood. This was the main limit in the evaluation.
 - **Documents are cut into short chunks** (about 80 words) so that they fit the context window; a fact can be separated from what it is about. Lines from `--load` and `/learn` are not cut.
-- **The model rewrites the searches, sometimes into English.** A search that finds nothing is replaced by one with your own question, and the answer is "not found" if nothing was read at all.
+- **The model rewrites the searches, sometimes into English.** Your own question is always searched too, a search that finds nothing is replaced by it, and the answer is "not found" if nothing was read at all.
 - **Scanned PDFs are not read** (no OCR), and columns and tables in PDFs often come out badly.
-- **Prompts and measurements are in English.** The planner guard also recognises some Portuguese phrases, but no language other than English has been measured.
+- **Prompts and measurements are in English.** No language other than English has been measured on a benchmark.
 - **Answers are short** (a name, a date, yes or no), not explanations.
 - **No updates or forgetting.** `/learn` only adds; contradicting facts are all kept.
 - Even with the right paragraphs, the 4B model misses a large share of multi-step questions.
@@ -189,6 +189,8 @@ The engine runs `combined` with a guard that stops the model from answering befo
 The gain on MuSiQue is significant (McNemar p = 0.0003); on 2WikiMultihopQA there is none. These are different questions from the table above, so the two tables cannot be compared. Details, in Portuguese: [design and results](docs/design/2026-12-04-planeador-design.md).
 
 ### Final validation
+
+**These numbers are from version 1.0**, whose default mode was forced to answer and whose search matched exact words only. The default now takes the path that can answer "not found", and the benchmark has not been run again: expect fewer exact matches there, where "not found" always counts as wrong.
 
 **Run with `qwen3.5:4b-text` (the same model without its image encoder), not with the default `qwen3.5:4b`,** so these numbers do not directly validate the default. Ollama 0.40.21, `num_ctx` 6144, prompt cache off (`LLAMA_ARG_CACHE_RAM=0`, [see above](#memory-turn-off-ollamas-prompt-cache-recommended)), criteria fixed in advance.
 
