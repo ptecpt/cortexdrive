@@ -70,7 +70,7 @@ assert [m["id"] for m in json.loads(data)["data"]] == ["cortexdrive", "cortexdri
 status, data, _ = call("POST", "/v1/chat/completions", ask("Quanto custa o Duna?", temperature=2))
 reply = json.loads(data)
 content = reply["choices"][0]["message"]["content"]
-assert status == 200 and content == "9600 euros\n\nExcerpts read / Excertos lidos:\n[1] duna.txt", content
+assert status == 200 and content == "9600 euros\n\nExcerpts read:\n[1] duna.txt", content
 assert reply["cortex"]["answer"] == "9600 euros" and reply["cortex"]["seconds"] == 1.23
 assert reply["cortex"]["sources"][0] == {"citation": "duna.txt", "excerpt": "custa 9600 euros"}
 # the "parts" form of a message
@@ -85,7 +85,7 @@ def events(data):
 note = server._citation_block(CortexResponse("q", "x", [], 0, 0, "creative"))
 for model, want in (("cortexdrive", ["", "Uma ", "quadra.", note]),
                     ("cortexdrive-router", ["", "Uma ", "quadra.", note]),  # the old name still works
-                    ("cortexdrive-documents", ["", "9600 euros\n\nExcerpts read / Excertos lidos:\n[1] duna.txt"])):
+                    ("cortexdrive-documents", ["", "9600 euros\n\nExcerpts read:\n[1] duna.txt"])):
     status, data, _ = call("POST", "/v1/chat/completions", ask("faz", model, stream=True))
     got = events(data)
     assert status == 200 and data.rstrip().endswith("data: [DONE]")

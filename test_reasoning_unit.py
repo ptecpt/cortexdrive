@@ -12,12 +12,12 @@ from eval_reasoning import abstained, all_found, versus, mcnemar_p, score, strat
 from cortex.reasoning import tools
 from cortex.reasoning import CONFIGS, _hops, premature
 
-# FTS5 archive: accented names stay whole, frequent words are skipped
+# FTS5 archive: accented names stay whole and rank first, no word list
 with tempfile.TemporaryDirectory() as tmp:
     archive = FtsArchive(Path(tmp) / "a.db")
     archive.build(["Małgorzata Braunek was an actress.", "Faro is a city.", "Porto is a city."])
     assert archive.count() == 3
-    assert [i for i, _ in archive.search("Who is Małgorzata?", 3)] == [0]
+    assert archive.search("Who is Małgorzata?", 3)[0][0] == 0
     archive.max_df = 1
     assert [i for i, _ in archive.search("city of Faro", 3)] == [1]
     assert archive.search("???") == []

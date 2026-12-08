@@ -31,12 +31,12 @@ MAX_BODY = 1 << 20
 def _citation_block(res: CortexResponse) -> str:
     """Appended to the answer so that any client shows where it was read."""
     if res.unread:
-        return "\n\nNo excerpts read: not from your documents. / Nenhum excerto lido: não vem dos teus documentos."
+        return "\n\nNo excerpts read: not from your documents."
     labels = list(dict.fromkeys(c for c, _ in res.excerpts() if c))
     if not labels:
         return ""
-    web = "\n\nUses the internet, check the links. / Usa a internet, confirma nas ligações." if res.route == "web" else ""
-    return web + "\n\nExcerpts read / Excertos lidos:\n" +"\n".join(f"[{n}] {c}" for n, c in enumerate(labels, 1))
+    web = "\n\nUses the internet, check the links." if res.route == "web" else ""
+    return web + "\n\nExcerpts read:\n" +"\n".join(f"[{n}] {c}" for n, c in enumerate(labels, 1))
 
 
 def _details(res: CortexResponse) -> dict:

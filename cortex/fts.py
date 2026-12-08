@@ -6,7 +6,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from cortex.text import STOPWORDS, normalize_text
+from cortex.text import normalize_text
 
 # Unicode words: the compass tokenizer is ASCII-only and would split names like "Małgorzata".
 _WORD_RE = re.compile(r"\w+(?:[._-]\w+)*")
@@ -55,7 +55,7 @@ class FtsArchive:
     def search(self, query: str, k: int = 5) -> list[tuple[int, str]]:
         """BM25 over an OR of the query words, skipping words found in more than `max_df` texts."""
         words = _WORD_RE.findall(query.lower())
-        words = list(dict.fromkeys([w for w in words if w not in STOPWORDS and len(w) > 1] or words))
+        words = list(dict.fromkeys([w for w in words if len(w) > 1] or words))  # no word list: any language
         if self.max_df is not None:
             df = self._doc_freq()
             words = [w for w in words if df.get(normalize_text(w), 0) <= self.max_df] or words

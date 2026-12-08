@@ -99,7 +99,7 @@ The database is `data/cortex.db` unless you pass `--db`. `--load` refuses to ove
 
 By default the model first picks a path: writing, translating and chat are written from what your documents give for the request (streamed); a one-fact question takes one search and one call; anything else takes the multi-step path. `--no-router` skips the choice and always takes the multi-step path ([design and results, in Portuguese](docs/design/2026-12-04-router-design.md)). From Python: `engine.ask_routed(question)` uses the router, `engine.ask(question)` does not.
 
-The web page has three checkboxes (in Portuguese), also accepted by the `cortexdrive` model as boolean fields of the request:
+The web page has three checkboxes, also accepted by the `cortexdrive` model as boolean fields of the request:
 
 | Field | Default | What it does |
 | --- | --- | --- |

@@ -20,7 +20,6 @@ sys.path.insert(0, ".")
 import eval_reasoning as e
 from cortex import reasoning
 from cortex.fts import _WORD_RE, FtsArchive
-from cortex.text import STOPWORDS
 
 EMBED = "nomic-embed-text"
 VERSION = "4a3d890a53"  # code of the logged `combined` runs
@@ -114,7 +113,7 @@ def run(name: str, data: Path, cache: Path, out) -> None:
 
     def lexical_b(query: str, k: int) -> list[int]:
         words = _WORD_RE.findall(query.lower())
-        words = list(dict.fromkeys([w for w in words if w not in STOPWORDS and len(w) > 1] or words))
+        words = list(dict.fromkeys([w for w in words if len(w) > 1] or words))
         return [i for i, in porter.execute("SELECT rowid FROM f WHERE f MATCH ? ORDER BY bm25(f, 3.0, 1.0) LIMIT ?",
                                            (" OR ".join(f'"{w}"' for w in words), k))] if words else []
 
