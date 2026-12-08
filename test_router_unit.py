@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (res.answer, res.route, res.sources, res.llm_calls) == (NOT_FOUND, "fact", [], 1)
 
     # Creative: no search, even with an empty archive
-    real, router.creative = router.creative, lambda q, model, num_ctx, on_text: on_text("la") or "la"
+    real, router.creative = router.creative, lambda q, model, num_ctx, on_text, **kw: on_text("la") or "la"
     engine.llm, pieces = Fake("C"), []
     res = engine.ask_routed("escreve um poema", pieces.append)
     assert (res.answer, res.route, res.llm_calls, pieces) == ("la", "creative", 2, ["la"])
@@ -117,5 +117,41 @@ with tempfile.TemporaryDirectory() as tmp:
     res = engine.ask("Where was Ana born?")
     assert (res.answer, res.route, res.llm_calls) == ("Porto", "", 5)
     engine.close()
+
+# The three options: what is searched and what reaches the writer
+import io
+
+from cortex import websearch
+
+page = (b'<a rel="nofollow" href="https://duckduckgo.com/y.js?ad" class=\'result-link\'>ad</a>'
+        b'<a rel="nofollow" href="https://a.pt/x" class=\'result-link\'>Ana  <b>Dias</b></a>'
+        b'<td class=\'result-snippet\'> born in <b>Faro</b>\n </td>')
+assert websearch.search("q", opener=lambda *a, **kw: io.BytesIO(page)) == [("https://a.pt/x", "Ana Dias\nborn in Faro")]
+try:
+    websearch.search("q", opener=lambda *a, **kw: io.BytesIO(b"<html>"))
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("an empty or blocked page must not pass as an answer")
+
+got = []
+real_creative, router.creative = router.creative, lambda q, model, num_ctx, on_text, **kw: got.append(kw) or "texto"
+real_search, websearch.search = websearch.search, lambda q: [("https://a.pt", "t\nweb")]
+with tempfile.TemporaryDirectory() as tmp:
+    engine = CortexEngine(Path(tmp) / "o.db")
+    engine.learn("The Pardal router was installed by Rui.")
+    engine.llm = Fake("C")
+    res = engine.ask_routed("summarise the Pardal router")  # a writing request reads the documents
+    assert res.sources and got[-1]["excerpts"] == res.sources and not res.unread, res
+    res = engine.ask_routed("summarise the Pardal router", documents=False, think=True)
+    assert res.unread and got[-1] == {"excerpts": [], "think": True}, res
+    engine.llm = Fake("C")
+    res = engine.ask_routed("Pardal router", web=True)
+    assert res.route == "web" and res.citations[-1] == "https://a.pt" and "t\nweb" in got[-1]["excerpts"], res
+    engine.llm = Fake("F", '{"answer": "Rui", "found": true}')  # the documents answer: nothing is sent to the web
+    res = engine.ask_routed("Who installed the Pardal router?", web=True)
+    assert (res.answer, res.route) == ("Rui", "fact") and not any(c.startswith("http") for c in res.citations), res
+    engine.close()
+router.creative, websearch.search = real_creative, real_search
 
 print("test_router_unit: OK")

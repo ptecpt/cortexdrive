@@ -52,8 +52,9 @@ def main() -> None:
     parser.add_argument("--replace", action="store_true", help="let --load overwrite a database that has facts")
     parser.add_argument("--index", type=Path, help="folder of .md, .txt, .docx and .pdf files to keep up to date")
     parser.add_argument("--model", default=MODEL)
-    parser.add_argument("--router", action="store_true",
-                        help="experimental: the model picks a creative, fast or multi-step path")
+    parser.add_argument("--router", action=argparse.BooleanOptionalAction, default=True,
+                        help="the model picks a creative, fast or multi-step path (default); "
+                             "--no-router always answers from the documents")
     args = parser.parse_args()
 
     engine = CortexEngine(args.db, model=args.model)

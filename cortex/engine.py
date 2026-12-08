@@ -13,7 +13,7 @@ from typing import Callable
 
 import ollama
 
-from cortex import ingest, production, reasoning, router
+from cortex import ingest, production, reasoning, router, websearch
 from cortex.fts import FtsArchive
 
 NOT_FOUND = "Information not found in the knowledge base."
@@ -37,8 +37,9 @@ class CortexResponse:
 
     @property
     def unread(self) -> bool:
-        """A factual answer given with nothing read: it cannot come from the knowledge base."""
-        return not self.sources and self.route != "creative" and self.answer not in (NOT_FOUND, TOO_LONG)
+        """An answer given with nothing read: it cannot come from the knowledge base. Creative answers too, because a
+        request about the documents can be mistaken for a writing one."""
+        return not self.sources and self.answer not in (NOT_FOUND, TOO_LONG)
 
     def excerpts(self) -> list[tuple[str, str]]:
         """(citation, excerpt) for every paragraph read, those that literally contain the answer first.
@@ -141,27 +142,44 @@ class CortexEngine:
                               citations=ingest.citations(self.archive.con, ids))
 
     @_answer_too_long
-    def ask_routed(self, question: str, on_text: Callable[[str], None] | None = None) -> CortexResponse:
-        """Opt-in: the model picks the path (docs/design/2026-12-04-router-design.md).
+    def ask_routed(self, question: str, on_text: Callable[[str], None] | None = None, documents: bool = True,
+                   web: bool = False, think: bool = False) -> CortexResponse:
+        """What the CLI and the server use by default: the model picks the path (docs/design/2026-12-04-router-design.md).
 
-        Creative requests skip the archive and reach `on_text` as they are written.
+        documents: read the archive, for writing requests too. web: also search DuckDuckGo with the question, which
+        leaves this computer. think: let the model reason first. A written answer reaches `on_text` as it comes.
         """
         t0 = time.perf_counter()
         self.llm.reset()
         llm = partial(self.llm, num_ctx=self.num_ctx)
-        route, yes_no = router.classify(question, llm)
-        answer, ids, found = None, [], {}
-        if route == "creative":
-            answer = router.creative(question, self.llm.model, self.num_ctx, on_text)
-            self.llm.calls += 1
-        elif self.count():
+        route, yes_no = router.classify(question, llm) if documents else ("creative", False)
+        answer, ids, found, online = None, [], {}, []
+        factual = route != "creative"
+        if factual and not think and self.count():
             ctx = reasoning.Context(llm, self._searcher(question, found), [])
             answer, route = router.answer(question, ctx, route, yes_no)
             if answer is not None:
                 ids = sorted(ctx.retrieved)
-        return CortexResponse(question, NOT_FOUND if answer is None else answer, [found[i] for i in ids],
-                              time.perf_counter() - t0, self.llm.calls, route,
-                              ingest.citations(self.archive.con, ids))
+        # The model writes: writing requests, thinking, and the web, which a factual question only reaches when the
+        # documents did not answer it
+        if answer is None and (web or think or not factual):
+            if documents and self.count() and (think or not factual):
+                ctx = reasoning.Context(llm, self._searcher(question, found), [])
+                # a factual question still searches in steps; anything else reads what the request itself finds
+                hits = production._hops(question, ctx, yes_no) if factual else ctx.find(question, 8)
+                ids = sorted(i for i, _ in hits)
+            if web:
+                online, route = websearch.search(question), "web"
+            excerpts = [found[i] for i in ids] + [text for _, text in online]
+            # a factual question with nothing read stays "not found", never answered from memory
+            if not factual or excerpts:
+                answer = router.creative(question, self.llm.model, self.num_ctx, on_text, excerpts=excerpts,
+                                         think=think)
+                self.llm.calls += 1
+        return CortexResponse(question, NOT_FOUND if answer is None else answer,
+                              [found[i] for i in ids] + [text for _, text in online], time.perf_counter() - t0,
+                              self.llm.calls, route,
+                              ingest.citations(self.archive.con, ids) + [url for url, _ in online])
 
     def close(self) -> None:
         self.archive.close()

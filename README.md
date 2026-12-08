@@ -66,8 +66,8 @@ Open <http://127.0.0.1:8710> for a page that shows the answer, the path taken, t
 
 | Model | What it does |
 | --- | --- |
-| `cortexdrive` | Answers from your documents, as `cli.py` does. |
-| `cortexdrive-router` | Experimental: the same as `cli.py --router`. Only this one streams, and only for writing requests. |
+| `cortexdrive` | The router, as `cli.py` does ([see below](#the-router)). Only this one streams, and only for writing requests. |
+| `cortexdrive-documents` | Always answers from your documents, as `cli.py --no-router` does. |
 
 ```python
 from openai import OpenAI
@@ -85,7 +85,7 @@ Only the last user message is used: there is no conversation memory. The server 
 python cli.py --index path/to/your/notes   # again, after editing: only what changed is redone
 python cli.py                              # later sessions: just ask
 python cli.py --db other.db --model <ollama-model>
-python cli.py --router                     # experimental, see below
+python cli.py --no-router                  # always answer from the documents, see below
 python cli.py --load facts.txt             # one fact per line, instead of a folder
 ```
 
@@ -93,7 +93,17 @@ Running `--index` again redoes only the files whose content changed and removes 
 
 The database is `data/cortex.db` unless you pass `--db`. `--load` refuses to overwrite a database that already has facts unless you add `--replace`, which also forgets the indexed folder. At the prompt, `/learn <fact>` stores a new fact at once and `exit` quits.
 
-With `--router` the model first picks a path: writing, translating and chat are answered directly (streamed, without the knowledge base); a one-fact question takes one search and one call; anything else takes the same multi-step path as the default. It is off by default ([design and results, in Portuguese](docs/design/2026-12-04-router-design.md)). From Python: `engine.ask_routed(question)`.
+#### The router
+
+By default the model first picks a path: writing, translating and chat are written from what your documents give for the request (streamed); a one-fact question takes one search and one call; anything else takes the multi-step path. `--no-router` skips the choice and always takes the multi-step path ([design and results, in Portuguese](docs/design/2026-12-04-router-design.md)). From Python: `engine.ask_routed(question)` uses the router, `engine.ask(question)` does not.
+
+The web page has three checkboxes (in Portuguese), also accepted by the `cortexdrive` model as boolean fields of the request:
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| `documents` | on | Read your documents. Off: the model answers from its own memory. |
+| `web` | off | Also search DuckDuckGo. **Your question is sent to it**; nothing from your documents is. No account or key. A factual question goes there only when your documents did not answer it. |
+| `think` | off | The model reasons before answering. Slower; the answer is written text rather than a short fact. |
 
 ### Use it from Python
 
@@ -127,7 +137,8 @@ question ─► search ─► partial answer ─► next search ... ─► all p
 | `cortex/reasoning.py` | The reasoning configurations measured in the evaluation. |
 | `cortex/engine.py` | `CortexEngine`: load knowledge, learn, ask. |
 | `cortex/production.py` | The engine's multi-step path: no language rules, able to answer "not found". |
-| `cortex/router.py` | Experimental: picks a creative, one-search or multi-step path (`--router`). |
+| `cortex/router.py` | Picks a creative, one-search or multi-step path. |
+| `cortex/websearch.py` | The optional DuckDuckGo search. |
 
 An earlier version had its own on-disk format (cell addressing by salient words). It was not clearly better than SQLite and used about eleven times more disk, so it was removed; it remains in the git history.
 
@@ -149,6 +160,7 @@ Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.
 ## Limitations
 
 - **It can still be wrong.** The model is asked to answer "not found" when what it read does not give the answer, but it can misread, invent, or answer with a step on the way (a job title where a name was wanted). Check the sources.
+- **Written answers are less reliable than short ones.** Requests such as "summarise the notes" read only the few excerpts the words of the request find, not whole files, and the model can still add things of its own or mix in a document marked as revoked. Web results are worse: only short snippets are read, and what some other company's page says can be given as if it were about yours.
 - **Context window of 6,144 tokens** (`CortexEngine(..., num_ctx=...)`). When what has to be read does not fit, the answer is "The text is too long for the model" instead of a guess from a cut text. This matters if your paragraphs are much longer than a few hundred words; `cli.py` warns about such lines in `--load` and `/learn`.
 - **The size of document chunks is estimated**, and the estimate is too low for emoji-heavy text, mathematical symbols and some scripts (Ethiopic and Tibetan were measured): such documents can give the "too long" answer or a cut reply.
 - **Lexical search, not semantic.** Words of five letters or more also match without their last two letters (plurals, verb endings), but synonyms, paraphrases and translations are not understood. This was the main limit in the evaluation.
@@ -190,11 +202,11 @@ The gain on MuSiQue is significant (McNemar p = 0.0003); on 2WikiMultihopQA ther
 
 ### Final validation
 
-**These numbers are from version 1.0**, whose default mode was forced to answer and whose search matched exact words only. The default now takes the path that can answer "not found", and the benchmark has not been run again: expect fewer exact matches there, where "not found" always counts as wrong.
+**These numbers are from version 1.0**, whose multi-step mode (then the default) was forced to answer and whose search matched exact words only. Both modes now take the path that can answer "not found", and the benchmark has not been run again: expect fewer exact matches there, where "not found" always counts as wrong. The router became the default after short checks only, not after a new benchmark.
 
 **Run with `qwen3.5:4b-text` (the same model without its image encoder), not with the default `qwen3.5:4b`,** so these numbers do not directly validate the default. Ollama 0.40.21, `num_ctx` 6144, prompt cache off (`LLAMA_ARG_CACHE_RAM=0`, [see above](#memory-turn-off-ollamas-prompt-cache-recommended)), criteria fixed in advance.
 
-| 600 MuSiQue questions not used before | Default | `--router` |
+| 600 MuSiQue questions not used before | Multi-step (default then) | Router (default now) |
 | --- | --- | --- |
 | Right (exact match) | 165 | 121 |
 | Median s/question | 8.3 | 11.8 |

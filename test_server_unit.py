@@ -23,9 +23,11 @@ class FakeEngine:
         return CortexResponse(question, "9600 euros", ["duna\ncusta 9600 euros", "solto"], 1.234, 5,
                               citations=["duna.txt", ""])
 
-    def ask_routed(self, question, on_text=None):
+    def ask_routed(self, question, on_text=None, **options):
+        FakeEngine.options = options
         for piece in ("Uma ", "quadra."):
-            on_text(piece)
+            if on_text:
+                on_text(piece)
         return CortexResponse(question, "Uma quadra.", [], 0.5, 2, "creative")
 
     def close(self):
@@ -51,7 +53,7 @@ def call(method, path, body=None, **headers):
     return res.status, data, res
 
 
-def ask(question, model="cortexdrive", **more):
+def ask(question, model="cortexdrive-documents", **more):
     return {"model": model, "messages": [{"role": "user", "content": "antes"}, {"role": "assistant", "content": "x"},
                                          {"role": "user", "content": question}], **more}
 
@@ -60,7 +62,7 @@ status, page, res = call("GET", "/")
 assert status == 200 and "created with love by PTec" in page
 assert "default-src 'none'" in res.getheader("Content-Security-Policy") and "innerHTML" not in page
 status, data, _ = call("GET", "/v1/models")
-assert [m["id"] for m in json.loads(data)["data"]] == ["cortexdrive", "cortexdrive-router"]
+assert [m["id"] for m in json.loads(data)["data"]] == ["cortexdrive", "cortexdrive-documents"]
 
 status, data, _ = call("POST", "/v1/chat/completions", ask("Quanto custa o Duna?", temperature=2))
 reply = json.loads(data)
@@ -69,7 +71,7 @@ assert status == 200 and content == "9600 euros\n\nExcerpts read / Excertos lido
 assert reply["cortex"]["answer"] == "9600 euros" and reply["cortex"]["seconds"] == 1.23
 assert reply["cortex"]["sources"][0] == {"citation": "duna.txt", "excerpt": "custa 9600 euros"}
 # the "parts" form of a message
-parts = {"model": "cortexdrive", "messages": [{"role": "user", "content": [{"type": "text", "text": "Olá"}]}]}
+parts = {"model": "cortexdrive-documents", "messages": [{"role": "user", "content": [{"type": "text", "text": "Olá"}]}]}
 assert call("POST", "/v1/chat/completions", parts)[0] == 200
 
 
@@ -77,18 +79,27 @@ def events(data):
     return [json.loads(line[6:]) for line in data.splitlines() if line.startswith("data: {")]
 
 
-for model, want in (("cortexdrive-router", ["", "Uma ", "quadra."]),
-                    ("cortexdrive", ["", "9600 euros\n\nExcerpts read / Excertos lidos:\n[1] duna.txt"])):
+note = server._citation_block(CortexResponse("q", "x", [], 0, 0, "creative"))
+for model, want in (("cortexdrive", ["", "Uma ", "quadra.", note]),
+                    ("cortexdrive-router", ["", "Uma ", "quadra.", note]),  # the old name still works
+                    ("cortexdrive-documents", ["", "9600 euros\n\nExcerpts read / Excertos lidos:\n[1] duna.txt"])):
     status, data, _ = call("POST", "/v1/chat/completions", ask("faz", model, stream=True))
     got = events(data)
     assert status == 200 and data.rstrip().endswith("data: [DONE]")
     assert [e["choices"][0]["delta"].get("content") for e in got[:-1]] == want
     assert got[-1]["choices"][0]["finish_reason"] == "stop" and got[-1]["cortex"]["answer"]
 
-# An answer given with nothing read says so; a creative one has nothing to read
+# The page's checkboxes reach the router; anything but a real boolean keeps the default
+for sent, want in (({}, (True, False, False)), ({"documents": False, "web": True, "think": True}, (False, True, True)),
+                   ({"documents": "no", "web": "yes", "think": 1}, (True, False, False))):
+    assert call("POST", "/v1/chat/completions", ask("q", "cortexdrive", **sent))[0] == 200
+    assert tuple(FakeEngine.options[k] for k in ("documents", "web", "think")) == want, sent
+
+# An answer given with nothing read says so, creative ones included
 assert "No excerpts read" in server._citation_block(CortexResponse("q", "12", [], 0.1, 4))
-for fine in (CortexResponse("q", "Uma quadra.", [], 0.1, 2, "creative"), CortexResponse("q", NOT_FOUND, [], 0.1, 0)):
-    assert not fine.unread and server._citation_block(fine) == ""
+assert "No excerpts read" in server._citation_block(CortexResponse("q", "Uma quadra.", [], 0.1, 2, "creative"))
+fine = CortexResponse("q", NOT_FOUND, [], 0.1, 0)
+assert not fine.unread and server._citation_block(fine) == ""
 
 # Engine failures are reported and leave the server usable
 status, data, _ = call("POST", "/v1/chat/completions", ask("boom"))
@@ -133,10 +144,10 @@ except ImportError:
 else:
     client = OpenAI(base_url=f"http://127.0.0.1:{port}/v1", api_key="unused", max_retries=0)
     assert [m.id for m in client.models.list()] == list(server.MODELS)
-    done = client.chat.completions.create(model="cortexdrive", messages=good["messages"])
+    done = client.chat.completions.create(model="cortexdrive-documents", messages=good["messages"])
     assert done.choices[0].message.content.startswith("9600 euros")
-    pieces = client.chat.completions.create(model="cortexdrive-router", messages=good["messages"], stream=True)
-    assert "".join(c.choices[0].delta.content or "" for c in pieces) == "Uma quadra."
+    pieces = client.chat.completions.create(model="cortexdrive", messages=good["messages"], stream=True)
+    assert "".join(c.choices[0].delta.content or "" for c in pieces) == "Uma quadra." + note
 
 api.shutdown()
 api.server_close()

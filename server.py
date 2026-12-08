@@ -12,15 +12,18 @@ import json
 import threading
 import time
 import uuid
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Callable
 
 from cortex.engine import CortexEngine, CortexResponse
 from cortex.reasoning import MODEL
 
 ROOT = Path(__file__).resolve().parent
 # model name -> engine method
-MODELS = {"cortexdrive": "ask", "cortexdrive-router": "ask_routed"}
+MODELS = {"cortexdrive": "ask_routed", "cortexdrive-documents": "ask"}
+ALIASES = {"cortexdrive-router": "cortexdrive"}  # the router's name while it was opt-in
 MAX_BODY = 1 << 20
 
 
@@ -31,7 +34,8 @@ def _citation_block(res: CortexResponse) -> str:
     labels = list(dict.fromkeys(c for c, _ in res.excerpts() if c))
     if not labels:
         return ""
-    return "\n\nExcerpts read / Excertos lidos:\n" + "\n".join(f"[{n}] {c}" for n, c in enumerate(labels, 1))
+    web = "\n\nUses the internet, check the links. / Usa a internet, confirma nas ligações." if res.route == "web" else ""
+    return web + "\n\nExcerpts read / Excertos lidos:\n" +"\n".join(f"[{n}] {c}" for n, c in enumerate(labels, 1))
 
 
 def _details(res: CortexResponse) -> dict:
@@ -127,33 +131,40 @@ class Handler(BaseHTTPRequestHandler):
             name, question = request.get("model"), _question(request.get("messages"))
         except (ValueError, AttributeError, RecursionError):
             return self._error(400, "The body is not a JSON object.")
+        if isinstance(name, str):
+            name = ALIASES.get(name, name)
         if not isinstance(name, str) or name not in MODELS:
             return self._error(404, f"Unknown model. Use one of: {', '.join(MODELS)}.")
         if not question:
             return self._error(400, "No user message.")
         head = {"id": f"chatcmpl-{uuid.uuid4().hex}", "created": int(time.time()), "model": name}
-        (self._stream if request.get("stream") else self._complete)(head, MODELS[name], question)
+        # the page's checkboxes; only the router has them
+        options = {} if MODELS[name] == "ask" else {"documents": request.get("documents") is not False,
+                                                    "web": request.get("web") is True,
+                                                    "think": request.get("think") is True}
+        (self._stream if request.get("stream") else self._complete)(head, partial(self._ask, MODELS[name], question,
+                                                                                 **options))
 
-    def _ask(self, method: str, question: str, on_text=None) -> CortexResponse:
+    def _ask(self, method: str, question: str, on_text=None, **options: bool) -> CortexResponse:
         with self.server.lock:
             engine = self.server.engine(self.server.db, model=self.server.model)  # SQLite: one thread per connection
             try:
                 if method == "ask":
                     return engine.ask(question)
-                return engine.ask_routed(question, on_text)
+                return engine.ask_routed(question, on_text, **options)
             finally:
                 engine.close()
 
-    def _complete(self, head: dict, method: str, question: str) -> None:
+    def _complete(self, head: dict, ask: Callable[..., CortexResponse]) -> None:
         try:
-            res = self._ask(method, question)
+            res = ask()
         except Exception as error:  # Ollama not running, model missing, damaged database
             return self._error(502, f"{type(error).__name__}: {error}")
         message = {"role": "assistant", "content": res.answer + _citation_block(res)}
         self._json(200, {**head, "object": "chat.completion", "cortex": _details(res),
                          "choices": [{"index": 0, "message": message, "finish_reason": "stop"}]})
 
-    def _stream(self, head: dict, method: str, question: str) -> None:
+    def _stream(self, head: dict, ask: Callable[..., CortexResponse]) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
@@ -169,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
 
         streamed = False
 
-        def on_text(text: str) -> None:  # only the creative path calls this
+        def on_text(text: str) -> None:  # only written answers call this
             nonlocal streamed
             streamed = True
             delta({"content": text})
@@ -177,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             delta({"role": "assistant", "content": ""})
             try:
-                res = self._ask(method, question, on_text)
+                res = ask(on_text=on_text)
             except Exception as error:  # includes ConnectionError from a stopped Ollama, which is also an OSError
                 event({"error": {"message": f"{type(error).__name__}: {error}", "type": "server_error"}})
                 return

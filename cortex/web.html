@@ -22,11 +22,12 @@ main { flex: 1; width: 100%; max-width: 760px; margin: 0 auto; padding: 16px; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
   padding: 16px; margin-bottom: 16px; }
 label { display: block; margin-bottom: 4px; }
-textarea, select { font: inherit; width: 100%; border: 1px solid #94a3b8; border-radius: 8px; padding: 8px;
+textarea { font: inherit; width: 100%; border: 1px solid #94a3b8; border-radius: 8px; padding: 8px;
   background: #fff; }
 textarea { resize: vertical; min-height: 84px; }
 .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-top: 12px; }
 .row > div { flex: 1 1 220px; }
+.row input { margin-right: 6px; }
 button { font: inherit; background: var(--primary); color: #fff; border: 0; border-radius: 8px; padding: 10px 24px;
   cursor: pointer; }
 button:hover { background: var(--primary-dark); }
@@ -51,12 +52,10 @@ footer { background: var(--dark); color: rgba(255, 255, 255, .82); text-align: c
     <label for="question">Question</label>
     <textarea id="question" required></textarea>
     <div class="row">
-      <div>
-        <label for="model">Mode</label>
-        <select id="model">
-          <option value="cortexdrive">Normal (your documents)</option>
-          <option value="cortexdrive-router">Router (experimental)</option>
-        </select>
+      <div lang="pt">
+        <label><input type="checkbox" id="documents" checked>Procurar nos meus documentos</label>
+        <label><input type="checkbox" id="web">Pesquisar na internet (a pergunta vai para o DuckDuckGo)</label>
+        <label><input type="checkbox" id="think">Pensar antes de responder (mais lento)</label>
       </div>
       <button id="send">Ask</button>
     </div>
@@ -83,10 +82,11 @@ $("question").addEventListener("keydown", (event) => {
 });
 
 // Documents and answers are untrusted: they only ever reach the page through textContent
-function showSources(sources, unread) {
+function showSources(sources, unread, web) {
   $("note").textContent = unread ? "No excerpts read: this answer does not come from your documents."
+    : web ? "Uses the internet: it may not be about you or your company. Check the links."
     : "What the model read. It does not prove the answer.";
-  $("note").classList.toggle("error", unread);
+  $("note").classList.toggle("error", unread || web);
   $("list").replaceChildren(...sources.map((source) => {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
@@ -99,11 +99,12 @@ function showSources(sources, unread) {
   $("sources").hidden = !sources.length && !unread;
 }
 
-async function ask(question, model) {
+async function ask(question) {
   const response = await fetch("/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, stream: true, messages: [{ role: "user", content: question }] }),
+    body: JSON.stringify({ model: "cortexdrive", stream: true, documents: $("documents").checked, web: $("web").checked,
+      think: $("think").checked, messages: [{ role: "user", content: question }] }),
   });
   if (!response.ok) throw new Error((await response.json()).error.message);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -123,7 +124,7 @@ async function ask(question, model) {
         $("answer").textContent = c.answer;
         $("meta").textContent = [c.route, `${c.seconds} s`, `${c.llm_calls} model calls`]
           .filter(Boolean).join(" · ");
-        showSources(c.sources, c.unread);
+        showSources(c.sources, c.unread, c.route === "web");
         done = true;
       } else {
         $("answer").textContent += data.choices[0].delta.content || "";
@@ -144,7 +145,7 @@ $("form").addEventListener("submit", async (event) => {
   $("answer").classList.remove("error");
   $("meta").textContent = "Working…";
   try {
-    await ask(question, $("model").value);
+    await ask(question);
   } catch (error) {
     $("answer").textContent = "Request failed: " + error.message;
     $("answer").classList.add("error");
