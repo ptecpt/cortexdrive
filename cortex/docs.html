@@ -31,6 +31,22 @@ a { color: #1d4ed8; }
 <li>Documents are added from the command line (<code>python cli.py --index FOLDER</code>), not through the API.</li>
 </ul>
 
+<h2 id="use-cases">Use cases</h2>
+<p>Each row shows what to send besides <code>model</code> and <code>messages</code>. All of them assume the documents were indexed first.</p>
+<table>
+<tr><th>Use case</th><th>Example question</th><th>Send</th></tr>
+<tr><td><strong>Company rules</strong>: staff ask about holidays, expenses or remote work.</td><td>How many days in advance do I ask for holidays?</td><td>nothing extra</td></tr>
+<tr><td><strong>Project and client lookup</strong>: budgets, dates, who is responsible.</td><td>Who leads project Heron?</td><td>nothing extra</td></tr>
+<tr><td><strong>Questions that join documents</strong>, including comparisons and sums.</td><td>What is the difference between the budgets of Heron and Osprey?</td><td>nothing extra</td></tr>
+<tr><td><strong>Script or automation</strong> that needs a short value or a clear "not found".</td><td>What is the phone extension of IT?</td><td><code>"model": "cortexdrive-documents"</code>, then read <code>cortex.answer</code></td></tr>
+<tr><td><strong>Summaries and explanations</strong> from your notes.</td><td>Summarise the remote work rules.</td><td><code>"stream": true</code> to show the text as it is written</td></tr>
+<tr><td><strong>Personal notes</strong>, such as an Obsidian vault.</td><td>What did I decide about the kitchen supplier?</td><td>nothing extra</td></tr>
+<tr><td><strong>Public facts</strong> your documents do not have.</td><td>Who is the president of France?</td><td><code>"web": true</code></td></tr>
+<tr><td><strong>Writing or chat</strong> without your documents.</td><td>Write a four-line poem about the sea.</td><td><code>"documents": false</code></td></tr>
+<tr><td><strong>A request where speed does not matter</strong>.</td><td>Explain how to claim travel expenses.</td><td><code>"think": true</code></td></tr>
+</table>
+<p><strong>Not a good fit:</strong> decisions where a wrong answer is costly and nobody checks the sources (legal, medical, payments); summaries of whole long files; documents that are scanned images; several users asking at the same moment; access from other computers.</p>
+
 <h2 id="endpoints">Endpoints</h2>
 <table>
 <tr><th>Method and path</th><th>Returns</th></tr>
