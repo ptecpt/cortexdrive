@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CortexDrive API</title>
+<link rel="icon" href="data:,">
+<style>
+body { font: 16px/1.6 system-ui, sans-serif; color: #1f2933; max-width: 820px; margin: 0 auto; padding: 24px 16px; }
+h1 { margin-top: 0; }
+h2 { margin-top: 2.5rem; border-bottom: 1px solid #d9e2ec; }
+pre { background: #f0f4f8; padding: 12px; border-radius: 8px; overflow-x: auto; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
+th, td { border: 1px solid #d9e2ec; padding: 6px 10px; text-align: left; vertical-align: top; }
+a { color: #1d4ed8; }
+</style>
+</head>
+<body>
+<main>
+<h1>CortexDrive API</h1>
+<p>A local HTTP API that answers questions from your documents with a small model run by Ollama. It follows the shape of the OpenAI Chat Completions API. This page is plain HTML with no scripts, so people and programs can read it. <a href="/">Back to the question page</a>.</p>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Base URL: <code>http://127.0.0.1:8710/v1</code> (start it with <code>python server.py</code>; <code>--port</code> changes the port).</li>
+<li>Authentication: none. Clients that insist on an API key can send any text.</li>
+<li>Reachable from this computer only. Requests whose <code>Host</code> is not <code>127.0.0.1:PORT</code> or <code>localhost:PORT</code>, or whose <code>Origin</code> is another site, get <code>403</code>. This includes containers and pages of other origins.</li>
+<li>No conversation memory: <strong>only the last <code>user</code> message is used</strong>. System messages, history, <code>temperature</code>, <code>max_tokens</code> and other OpenAI fields are ignored.</li>
+<li>One question is answered at a time; other requests wait.</li>
+<li>Documents are added from the command line (<code>python cli.py --index FOLDER</code>), not through the API.</li>
+</ul>
+
+<h2 id="endpoints">Endpoints</h2>
+<table>
+<tr><th>Method and path</th><th>Returns</th></tr>
+<tr><td><code>GET /</code></td><td>The question page.</td></tr>
+<tr><td><code>GET /docs</code></td><td>This page.</td></tr>
+<tr><td><code>GET /v1/models</code></td><td>The list of models.</td></tr>
+<tr><td><code>POST /v1/chat/completions</code></td><td>An answer.</td></tr>
+</table>
+
+<h2 id="models">Models</h2>
+<table>
+<tr><th><code>model</code></th><th>What it does</th></tr>
+<tr><td><code>cortexdrive</code></td><td>Default. The model first picks a path: a short factual answer, a multi-step search, or a written text. Accepts the options below.</td></tr>
+<tr><td><code>cortexdrive-documents</code></td><td>Always the multi-step search of your documents: a short answer or "not found". Ignores the options.</td></tr>
+</table>
+<p><code>cortexdrive-router</code> is an old name for <code>cortexdrive</code> and still works.</p>
+
+<h2 id="request">Request</h2>
+<p><code>POST /v1/chat/completions</code> with <code>Content-Type: application/json</code>, at most 1 MiB.</p>
+<table>
+<tr><th>Field</th><th>Type</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><code>model</code></td><td>string</td><td>required</td><td>One of the models above.</td></tr>
+<tr><td><code>messages</code></td><td>array</td><td>required</td><td>OpenAI messages. <code>content</code> may be a string or a list of text parts.</td></tr>
+<tr><td><code>stream</code></td><td>boolean</td><td><code>false</code></td><td>Server-sent events.</td></tr>
+<tr><td><code>documents</code></td><td>boolean</td><td><code>true</code></td><td>Read your documents. With <code>false</code> the model answers from its own memory (or from the web, if <code>web</code> is on). Only a JSON <code>false</code> turns it off.</td></tr>
+<tr><td><code>web</code></td><td>boolean</td><td><code>false</code></td><td>Allow a DuckDuckGo search. <strong>The question is then sent to DuckDuckGo</strong>; nothing from your documents is. With <code>documents</code> on, a factual question goes to the web only if the documents did not answer it and the model judges that a public page could. Only a JSON <code>true</code> turns it on.</td></tr>
+<tr><td><code>think</code></td><td>boolean</td><td><code>false</code></td><td>The model reasons before answering. Much slower (tens of seconds in our tests), and the answer is written text, not a short fact. Only a JSON <code>true</code> turns it on.</td></tr>
+</table>
+
+<h2 id="response">Response</h2>
+<p>A standard chat completion plus a <code>cortex</code> object. <strong>Programs should read <code>cortex</code></strong>: <code>choices[0].message.content</code> is for showing to people and has notes and the list of sources added after the answer.</p>
+<pre><code>{
+  "id": "chatcmpl-…",
+  "object": "chat.completion",
+  "created": 1796757810,
+  "model": "cortexdrive",
+  "choices": [{
+    "index": 0,
+    "finish_reason": "stop",
+    "message": {"role": "assistant",
+                "content": "55000 euros\n\nExcerpts read / Excertos lidos:\n[1] projects/heron.md § Project Heron > Budget"}
+  }],
+  "cortex": {
+    "answer": "55000 euros",
+    "route": "fact",
+    "seconds": 0.97,
+    "llm_calls": 2,
+    "unread": false,
+    "sources": [{"citation": "projects/heron.md § Project Heron > Budget",
+                 "excerpt": "The approved amount is 55000 euros."}]
+  }
+}</code></pre>
+<table>
+<tr><th><code>cortex</code> field</th><th>Meaning</th></tr>
+<tr><td><code>answer</code></td><td>The answer alone.</td></tr>
+<tr><td><code>route</code></td><td><code>fact</code> (one search), <code>deep</code> (several searches), <code>creative</code> (written by the model), <code>web</code> (used the internet), or empty (<code>cortexdrive-documents</code>, or a text too long for the model).</td></tr>
+<tr><td><code>seconds</code></td><td>Time taken.</td></tr>
+<tr><td><code>llm_calls</code></td><td>How many times the model was asked.</td></tr>
+<tr><td><code>unread</code></td><td><code>true</code>: nothing was read, so the answer comes from the model's memory.</td></tr>
+<tr><td><code>sources</code></td><td>What was read: <code>citation</code> (a file and section or page, a web address, or empty for a fact loaded without a file) and <code>excerpt</code>. <strong>Reading an excerpt does not prove the answer.</strong></td></tr>
+</table>
+
+<h3 id="fixed">Fixed texts in <code>answer</code></h3>
+<table>
+<tr><th>Text</th><th>Meaning</th></tr>
+<tr><td><code>Information not found in the knowledge base.</code></td><td>Compare with this exact text. With <code>think</code> on, "not there" is usually said in the model's own words instead.</td></tr>
+<tr><td><code>The text is too long for the model: nothing was answered.</code></td><td>What had to be read did not fit.</td></tr>
+<tr><td>Starts with <code>Not in your documents. From the internet:</code></td><td>A factual question answered from web pages.</td></tr>
+</table>
+
+<h2 id="streaming">Streaming</h2>
+<p>With <code>"stream": true</code> the reply is <code>text/event-stream</code>. Each line starting <code>data: </code> holds a <code>chat.completion.chunk</code>. Written answers arrive piece by piece; short factual answers arrive in one piece at the end. The chunk with <code>"finish_reason": "stop"</code> carries the <code>cortex</code> object, and <code>data: [DONE]</code> follows.</p>
+<pre><code>data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}], …}
+
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "Hello"}, "finish_reason": null}], …}
+
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}], "cortex": {…}, …}
+
+data: [DONE]</code></pre>
+<p>If something fails after the stream has started, the status is already <code>200</code>: an event with an <code>error</code> object is sent and there is no <code>[DONE]</code>.</p>
+
+<h2 id="errors">Errors</h2>
+<p>Body: <code>{"error": {"message": "…", "type": "invalid_request_error"}}</code></p>
+<table>
+<tr><th>Status</th><th>Cause</th></tr>
+<tr><td>400</td><td>The body is not a JSON object, or there is no user message.</td></tr>
+<tr><td>403</td><td>Not a local request.</td></tr>
+<tr><td>404</td><td>Unknown path or model.</td></tr>
+<tr><td>411 / 413</td><td><code>Content-Length</code> missing / body over 1 MiB.</td></tr>
+<tr><td>415</td><td>Content type is not <code>application/json</code>.</td></tr>
+<tr><td>502</td><td>The answer failed: Ollama not running, model missing, damaged database, or the web search failed or was blocked.</td></tr>
+</table>
+
+<h2 id="examples">Examples</h2>
+<h3>curl (Linux, macOS, Git Bash)</h3>
+<pre><code>curl http://127.0.0.1:8710/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model": "cortexdrive", "messages": [{"role": "user", "content": "What is the budget of project Heron?"}]}'</code></pre>
+<h3>PowerShell</h3>
+<pre><code>$body = @{ model = "cortexdrive"; messages = @(@{ role = "user"; content = "What is the budget of project Heron?" }) } | ConvertTo-Json -Depth 4
+(Invoke-RestMethod http://127.0.0.1:8710/v1/chat/completions -Method Post -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body))).cortex.answer</code></pre>
+<h3>Python, with the <code>openai</code> package</h3>
+<p>The CortexDrive options go in <code>extra_body</code>.</p>
+<pre><code>from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8710/v1", api_key="unused")
+reply = client.chat.completions.create(
+    model="cortexdrive",
+    messages=[{"role": "user", "content": "Who is the president of France?"}],
+    extra_body={"documents": True, "web": True, "think": False},
+)
+print(reply.model_extra["cortex"]["answer"])</code></pre>
+
+<h2 id="limits">Limits to design for</h2>
+<ul>
+<li><strong>Answers can be wrong.</strong> Show the sources to the user.</li>
+<li>Search matches words, not meaning: ask in the language of the documents. Only English and Portuguese have been tried.</li>
+<li>Written answers read a few excerpts, not whole files.</li>
+<li>Web answers read only short snippets, and can present what another organisation says as if it applied to you.</li>
+<li>Documents marked as revoked or replaced in their headings are left out of written answers when the model notices it; do not rely on it.</li>
+<li>Answers can take from about a second to a minute; set client timeouts accordingly.</li>
+</ul>
+</main>
+</body>
+</html>

@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent
 # model name -> engine method
 MODELS = {"cortexdrive": "ask_routed", "cortexdrive-documents": "ask"}
 ALIASES = {"cortexdrive-router": "cortexdrive"}  # the router's name while it was opt-in
+PAGES = {"/": "web.html", "/docs": "docs.html"}
 MAX_BODY = 1 << 20
 
 
@@ -102,8 +103,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._local():
             return
-        if self.path == "/":
-            self._send(200, (ROOT / "cortex" / "web.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path in PAGES:
+            self._send(200, (ROOT / "cortex" / PAGES[self.path]).read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/v1/models":
             self._json(200, {"object": "list", "data": [
                 {"id": name, "object": "model", "created": 0, "owned_by": "cortexdrive"} for name in MODELS]})

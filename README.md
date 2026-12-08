@@ -77,6 +77,8 @@ reply = client.chat.completions.create(model="cortexdrive", messages=[{"role": "
 print(reply.choices[0].message.content)
 ```
 
+The full API reference is served at <http://127.0.0.1:8710/docs> ([source](cortex/docs.html)).
+
 Only the last user message is used: there is no conversation memory. The server listens on this computer only, has no password, and refuses requests from other web pages; clients that run inside a page of another origin, or in a container, are therefore refused too.
 
 ### Keeping documents up to date

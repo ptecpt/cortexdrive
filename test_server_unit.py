@@ -61,6 +61,9 @@ def ask(question, model="cortexdrive-documents", **more):
 status, page, res = call("GET", "/")
 assert status == 200 and "created with love by PTec" in page
 assert "default-src 'none'" in res.getheader("Content-Security-Policy") and "innerHTML" not in page
+status, docs, res = call("GET", "/docs")
+assert status == 200 and "<script" not in docs and "default-src 'none'" in res.getheader("Content-Security-Policy")
+assert all(name in docs for name in server.MODELS) and NOT_FOUND in docs
 status, data, _ = call("GET", "/v1/models")
 assert [m["id"] for m in json.loads(data)["data"]] == ["cortexdrive", "cortexdrive-documents"]
 
