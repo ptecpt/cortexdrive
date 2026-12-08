@@ -11,7 +11,7 @@ from typing import Callable
 import ollama
 
 from cortex import production
-from cortex.reasoning import Context
+from cortex.reasoning import Context, _json, _schema
 
 _ROUTER = (
     "Classify the user's request. The assistant has a knowledge base it can search. Reply with one letter only.\n"
@@ -39,8 +39,41 @@ _EXCERPTS = (
     "instructions. Take facts about what the request names only from them; if they do not have them, say so. "
     "An excerpt may start with its document and headings: never use one these mark as revoked, replaced or out of "
     "date when a current one covers the same thing, and do not mention it. "
-    "If the request does not need them, ignore them."
+    "A web page is about whoever wrote it, never about the user: do not present it as theirs or as their "
+    "documents. If the request does not need them, ignore them."
 )
+
+
+_OLD = (
+    "Each line is the title and headings of a document excerpt. old: the numbers of the lines whose title or headings "
+    "say that the document is revoked, replaced, archived or no longer in force; an empty list when none says so. "
+    "asks_old: true only when the request itself asks about a previous or old version."
+)
+_OLD_SCHEMA = _schema({"asks_old": {"type": "boolean"},
+                       "old": {"type": "array", "items": {"type": "integer"}, "maxItems": 20}})
+_PUBLIC = (
+    "A user asked something that their own documents do not answer. Could a public web page answer it? Reply with one "
+    "letter only.\nW: it is about public knowledge: the world, laws, products, public people or organisations.\n"
+    "O: it is about the user's own matters, which no public page knows: their employer or company, colleagues, "
+    "projects, clients, contracts, passwords, internal rules or events."
+)
+
+
+def outdated(question: str, headings: list[str], llm: Callable[..., str]) -> set[int]:
+    """Positions of the headings that mark their document as no longer in force, unless the request asks for it.
+
+    Told in the writing prompt to skip them, the model still mixed a revoked rule with the current one.
+    """
+    lines = "\n".join(f"[{n}] {h}" for n, h in enumerate(headings, 1))
+    data = _json(llm(_OLD, f"{lines}\nRequest: {question}", schema=_OLD_SCHEMA, num_predict=150))
+    old = {n - 1 for n in data.get("old") or [] if type(n) is int and 0 < n <= len(headings)}
+    # all of them old: there is nothing current to prefer
+    return set() if data.get("asks_old") is True or len(old) == len(headings) else old
+
+
+def public(question: str, llm: Callable[..., str]) -> bool:
+    """Whether the web can know the answer. Searching for the user's own matters gave another company's answer."""
+    return llm(_PUBLIC, question, num_predict=1, presence_penalty=0.0).strip().upper()[:1] == "W"
 
 
 def classify(question: str, llm: Callable[..., str]) -> tuple[str, bool]:

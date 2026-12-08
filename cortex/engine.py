@@ -17,6 +17,8 @@ from cortex import ingest, production, reasoning, router, websearch
 from cortex.fts import FtsArchive
 
 NOT_FOUND = "Information not found in the knowledge base."
+# written by code in front of a factual answer taken from the web: the model called web pages "your documents"
+FROM_WEB = "Not in your documents. From the internet:" + chr(10) * 2
 TOO_LONG = "The text is too long for the model: nothing was answered."
 # Context window for everyday use (the evaluation used 8192; its largest prompt was 4,443 tokens,
 # and the longest reply allowed is 1,400).
@@ -162,18 +164,29 @@ class CortexEngine:
                 ids = sorted(ctx.retrieved)
         # The model writes: writing requests, thinking, and the web, which a factual question only reaches when the
         # documents did not answer it
+        # the web is not asked about the user's own matters: that stays "not found"
+        if web and factual and documents and answer is None:
+            web = router.public(question, llm)
         if answer is None and (web or think or not factual):
             if documents and self.count() and (think or not factual):
                 ctx = reasoning.Context(llm, self._searcher(question, found), [])
                 # a factual question still searches in steps; anything else reads what the request itself finds
                 hits = production._hops(question, ctx, yes_no) if factual else ctx.find(question, 8)
                 ids = sorted(i for i, _ in hits)
+                headed = [i for i, c in zip(ids, ingest.citations(self.archive.con, ids)) if c]
+                if headed:
+                    heads = [found[i].partition("\n")[0] for i in headed]
+                    old = {headed[n] for n in router.outdated(question, heads, llm)}
+                    ids = [i for i in ids if i not in old]
             if web:
                 online, route = websearch.search(question), "web"
-            excerpts = [found[i] for i in ids] + [text for _, text in online]
+            excerpts = [found[i] for i in ids] + [f"(web page) {text}" for _, text in online]
             # a factual question with nothing read stays "not found", never answered from memory
             if not factual or excerpts:
-                answer = router.creative(question, self.llm.model, self.num_ctx, on_text, excerpts=excerpts,
+                prefix = FROM_WEB if factual and documents and online else ""
+                if prefix and on_text:
+                    on_text(prefix)
+                answer = prefix + router.creative(question, self.llm.model, self.num_ctx, on_text, excerpts=excerpts,
                                          think=think)
                 self.llm.calls += 1
         return CortexResponse(question, NOT_FOUND if answer is None else answer,

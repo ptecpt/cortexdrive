@@ -102,7 +102,7 @@ The web page has three checkboxes (in Portuguese), also accepted by the `cortexd
 | Field | Default | What it does |
 | --- | --- | --- |
 | `documents` | on | Read your documents. Off: the model answers from its own memory. |
-| `web` | off | Also search DuckDuckGo. **Your question is sent to it**; nothing from your documents is. No account or key. A factual question goes there only when your documents did not answer it. |
+| `web` | off | Also search DuckDuckGo. **Your question is sent to it**; nothing from your documents is. No account or key. A factual question goes there only when your documents did not answer it and the model judges that a public page could know it (not for your own company, colleagues or projects). |
 | `think` | off | The model reasons before answering. Slower; the answer is written text rather than a short fact. |
 
 ### Use it from Python
@@ -160,7 +160,7 @@ Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.
 ## Limitations
 
 - **It can still be wrong.** The model is asked to answer "not found" when what it read does not give the answer, but it can misread, invent, or answer with a step on the way (a job title where a name was wanted). Check the sources.
-- **Written answers are less reliable than short ones.** Requests such as "summarise the notes" read only the few excerpts the words of the request find, not whole files, and the model can still add things of its own or mix in a document marked as revoked. Web results are worse: only short snippets are read, and what some other company's page says can be given as if it were about yours.
+- **Written answers are less reliable than short ones.** Requests such as "summarise the notes" read only the few excerpts the words of the request find, not whole files, and the model can still add things of its own or use an outdated document (documents whose title or headings say they are revoked or replaced are left out, when the model notices it). Web results are worse: only short snippets are read, and what some other company's page says can be given as if it were about yours.
 - **Context window of 6,144 tokens** (`CortexEngine(..., num_ctx=...)`). When what has to be read does not fit, the answer is "The text is too long for the model" instead of a guess from a cut text. This matters if your paragraphs are much longer than a few hundred words; `cli.py` warns about such lines in `--load` and `/learn`.
 - **The size of document chunks is estimated**, and the estimate is too low for emoji-heavy text, mathematical symbols and some scripts (Ethiopic and Tibetan were measured): such documents can give the "too long" answer or a cut reply.
 - **Lexical search, not semantic.** Words of five letters or more also match without their last two letters (plurals, verb endings), but synonyms, paraphrases and translations are not understood. This was the main limit in the evaluation.

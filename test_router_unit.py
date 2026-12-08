@@ -122,6 +122,7 @@ with tempfile.TemporaryDirectory() as tmp:
 import io
 
 from cortex import websearch
+from cortex.engine import FROM_WEB
 
 page = (b'<a rel="nofollow" href="https://duckduckgo.com/y.js?ad" class=\'result-link\'>ad</a>'
         b'<a rel="nofollow" href="https://a.pt/x" class=\'result-link\'>Ana  <b>Dias</b></a>'
@@ -147,10 +148,23 @@ with tempfile.TemporaryDirectory() as tmp:
     assert res.unread and got[-1] == {"excerpts": [], "think": True}, res
     engine.llm = Fake("C")
     res = engine.ask_routed("Pardal router", web=True)
-    assert res.route == "web" and res.citations[-1] == "https://a.pt" and "t\nweb" in got[-1]["excerpts"], res
+    assert res.route == "web" and res.citations[-1] == "https://a.pt" and "(web page) t\nweb" in got[-1]["excerpts"], res
     engine.llm = Fake("F", '{"answer": "Rui", "found": true}')  # the documents answer: nothing is sent to the web
     res = engine.ask_routed("Who installed the Pardal router?", web=True)
     assert (res.answer, res.route) == ("Rui", "fact") and not any(c.startswith("http") for c in res.citations), res
+    engine.close()
+# an excerpt marked as old is not given to the writer; the user's own matters are not searched on the web
+assert router.outdated("q", ["a", "b"], lambda *a, **kw: '{"asks_old": false, "old": [2, 9]}') == {1}
+for reply in ('{"asks_old": true, "old": [2]}', '{"asks_old": false, "old": [1, 2]}', "junk"):
+    assert router.outdated("q", ["a", "b"], lambda *a, **kw: reply) == set(), reply
+with tempfile.TemporaryDirectory() as tmp:
+    engine = CortexEngine(Path(tmp) / "p.db")
+    engine.llm = Fake("F", "O")
+    res = engine.ask_routed("Does the company pay for a gym?", web=True)
+    assert (res.answer, res.sources) == (NOT_FOUND, []), res
+    engine.llm, pieces = Fake("F", "W"), []
+    res = engine.ask_routed("What is the capital of Australia?", pieces.append, web=True)
+    assert res.answer == FROM_WEB + "texto" and pieces == [FROM_WEB] and res.route == "web", res
     engine.close()
 router.creative, websearch.search = real_creative, real_search
 
