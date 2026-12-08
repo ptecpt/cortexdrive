@@ -16,7 +16,6 @@ from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, ".")
-import eval_reasoning as e
 from cortex import production, reasoning
 from cortex.engine import NOT_FOUND, NUM_CTX, CortexEngine
 from cortex.text import normalize_text
@@ -41,15 +40,6 @@ def right(answer: str, accepted: list[str]) -> bool:
     return False
 
 
-def abstained(answer: str) -> bool:
-    """Scorer only: the current engine abstains in words."""
-    if answer == NOT_FOUND:
-        return True
-    said = (reasoning._NO_FINDING.search(answer) or e.abstained(answer)
-            or normalize_text(answer).startswith("nao e possivel"))  # seen in the first run
-    return bool(said) and clean(answer) not in ("no", "nao")
-
-
 assert right("1,5 km.", ["1.5"]) and not right("11.5", ["1.5"]) and not right("15", ["1,5"])
 assert right("Não, não tem", ["não"]) and not right("sim", ["não"]) and right("O Primeiro Inverno", ["Primeiro Inverno"])
 
@@ -70,7 +60,7 @@ def main() -> None:
             for arm in ARMS:
                 if arm == "engine":
                     got = engine.ask(case["question"]).answer
-                    none = abstained(got)
+                    none = got == NOT_FOUND
                 elif arm == "routed":
                     res = engine.ask_routed(case["question"])
                     got = res.answer

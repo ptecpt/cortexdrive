@@ -61,7 +61,7 @@ def search(query, k):
     return [(7, "A Ana nasceu no Porto.")]
 
 
-def run(*replies, abstain=True, question="A, B, C, a, b, The Younger Son, Harbour?"):
+def run(*replies, question="A, B, C, a, b, The Younger Son, Harbour?"):
     """(answer, number of searches, calls as (system, user, schema))."""
     queue, asked, calls = list(replies), [], []
 
@@ -70,7 +70,7 @@ def run(*replies, abstain=True, question="A, B, C, a, b, The Younger Son, Harbou
         return queue.pop(0)
 
     ctx = Context(llm, lambda q, k: asked.append(q) or search(q, k), [])
-    got = answer(question, ctx, abstain)
+    got = answer(question, ctx)
     assert not queue, queue
     return got, len(asked), calls
 
@@ -104,10 +104,6 @@ assert run(*[r for s in "abcd" for r in (f"SEARCH: {s}", sub(False))], nothing, 
 head = ("SEARCH: a", sub(True, "Porto"), "FINAL: Porto", nothing)
 for reply in (sub(False, "Porto"), sub(True, "  "), '{"found": tr'):
     assert run(*head, reply)[0] is None, reply
-# abstain=False (measurement only): the old grounded prompt and plain text
-got, _, calls = run(*head, "Answer: Porto.", abstain=False)
-assert got == "Porto" and "never say" in calls[-1][0] and calls[-1][2] is None
-
 # earliest/latest: one short call decides the direction, whatever the extraction said and whatever the title says
 two = extraction("earliest", item("The Younger Son", date=d(2008)), item("Harbour", date=d(1993)))
 for wanted, expected in (("earlier", "Harbour"), ("later", "The Younger Son")):
@@ -120,8 +116,6 @@ one = extraction("latest", item("A", date=d(2008)), item("B"))
 assert run(*head, one)[0] is None
 assert run(*head, extraction("sum", item("a", number=1), item("b")))[0] is None
 assert run(*head, extraction("same", item("a", "x"), item("b")))[0] is None
-# ... abstain=False (measurement only) still makes the final call
-assert run(*head, one, "Porto", abstain=False)[0] == "Porto"
 # ... with fewer than two options there is nothing to compare: the final call answers
 assert run(*head, extraction("latest", item("A", date=d(2008))), sub(True, "Porto"))[0] == "Porto"
 # A tie on the extracted end is not a gap yet when the question wants the other end

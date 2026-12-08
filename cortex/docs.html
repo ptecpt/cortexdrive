@@ -164,6 +164,7 @@ print(reply.model_extra["cortex"]["answer"])</code></pre>
 <ul>
 <li><strong>Answers can be wrong.</strong> Show the sources to the user.</li>
 <li>Search matches words, not meaning: ask in the language of the documents. Only English and Portuguese have been tried.</li>
+<li>The search uses no word lists, so it treats every language alike and gets slower on very large archives.</li>
 <li>Written answers read a few excerpts, not whole files.</li>
 <li>Web answers read only short snippets, and can present what another organisation says as if it applied to you.</li>
 <li>Documents marked as revoked or replaced in their headings are left out of written answers when the model notices it; do not rely on it.</li>

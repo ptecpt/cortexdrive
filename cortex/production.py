@@ -1,7 +1,7 @@
 """Production path: the model reads the language, code checks structured contracts and does exact arithmetic.
 
 Design: docs/design/2026-12-04-limpeza-regras-design.md. No word lists and no regexes over the question or the
-answers. `reasoning.combined` stays as the measured evaluation path.
+answers.
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from cortex.reasoning import (
-    _EXTRACT_TOKENS, _GROUNDED, _NUDGE, _PLAN_GUARDED, MAX_NUDGES, Context, _json, _prompt, _schema, _text, clean_answer,
+    _EXTRACT_TOKENS, _NUDGE, _PLAN_GUARDED, MAX_NUDGES, Context, _json, _prompt, _schema, _text,
 )
 from cortex.text import normalize_text
 
@@ -205,11 +205,8 @@ def wanted(question: str, ctx: Context, operation: str) -> str:
     return {"earlier": "earliest", "later": "latest"}.get(reply, operation)
 
 
-def answer(question: str, ctx: Context, abstain: bool = True, yes_no: bool = False) -> str | None:
-    """The answer, or None when the paragraphs found do not give one.
-
-    abstain=False keeps the evaluation's final prompt, which forbids abstaining: for measuring the cleanup only.
-    """
+def answer(question: str, ctx: Context, yes_no: bool = False) -> str | None:
+    """The answer, or None when the paragraphs found do not give one."""
     paragraphs = _hops(question, ctx, yes_no)
     ctx.retrieved = {i for i, _ in paragraphs}
     if not paragraphs:  # nothing read: whatever the model wrote would not come from the archive
@@ -217,6 +214,5 @@ def answer(question: str, ctx: Context, abstain: bool = True, yes_no: bool = Fal
     computed, gap = _compare(question, ctx, paragraphs)
     if computed:
         return computed
-    if abstain:  # asked anyway, the model picked one of the options it had no value for
-        return None if gap else _found(ctx, _FINAL, question, paragraphs)
-    return clean_answer(ctx.llm(_GROUNDED, _prompt(question, paragraphs)))
+    # asked anyway, the model picked one of the options it had no value for
+    return None if gap else _found(ctx, _FINAL, question, paragraphs)

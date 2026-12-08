@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, ".")
 sys.path.insert(0, "analysis")
-from cases40 import abstained, right
+from cases40 import right
 from cortex.engine import NOT_FOUND, CortexEngine
 
 DOCS = {
@@ -67,7 +67,7 @@ def main() -> None:
             score = 0
             for lang, question, accepted in CASES:
                 got = getattr(engines[lang], mode)(question).answer
-                none = got == NOT_FOUND or abstained(got)
+                none = got == NOT_FOUND
                 ok = none if accepted is None else not none and right(got, accepted)
                 score += ok
                 if not ok:

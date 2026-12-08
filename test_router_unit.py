@@ -63,7 +63,7 @@ assert run("deep", False, "SEARCH: a", found(True, "Porto"), "FINAL: yes", "FINA
 # ... but not right after a sub-question that found nothing
 assert run("deep", True, "SEARCH: a", found(False), "FINAL: no", "SEARCH: b", found(True, "x"), "FINAL: no",
            NOTHING, found(True, "no")) == (("no", "deep"), 3)
-assert production.answer.__defaults__ == (True, False)  # the router's flag is off unless given
+assert production.answer.__defaults__ == (False,)  # the router's flag is off unless given
 
 
 class Fake:

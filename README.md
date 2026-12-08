@@ -136,7 +136,7 @@ question ─► search ─► partial answer ─► next search ... ─► all p
 | `cortex/fts.py` | The archive: SQLite FTS5 with BM25 ranking. |
 | `cortex/ingest.py` | Reads a folder of documents into short chunks and remembers where each came from. |
 | `server.py`, `cortex/web.html` | The local API and its web page. |
-| `cortex/reasoning.py` | The reasoning configurations measured in the evaluation. |
+| `cortex/reasoning.py` | The model client and the planner prompts. |
 | `cortex/engine.py` | `CortexEngine`: load knowledge, learn, ask. |
 | `cortex/production.py` | The engine's multi-step path: no language rules, able to answer "not found". |
 | `cortex/router.py` | Picks a creative, one-search or multi-step path. |
@@ -166,6 +166,7 @@ Developed on Windows 11 with Python 3.13. Linux and macOS have not been tested.
 - **Context window of 6,144 tokens** (`CortexEngine(..., num_ctx=...)`). When what has to be read does not fit, the answer is "The text is too long for the model" instead of a guess from a cut text. This matters if your paragraphs are much longer than a few hundred words; `cli.py` warns about such lines in `--load` and `/learn`.
 - **The size of document chunks is estimated**, and the estimate is too low for emoji-heavy text, mathematical symbols and some scripts (Ethiopic and Tibetan were measured): such documents can give the "too long" answer or a cut reply.
 - **Lexical search, not semantic.** Words of five letters or more also match without their last two letters (plurals, verb endings), but synonyms, paraphrases and translations are not understood. This was the main limit in the evaluation.
+- **No word lists.** The search treats every word of every language alike, so it slows down on large archives: on synthetic text, about 1 ms per search with 1,000 excerpts and 124 ms with 100,000.
 - **Documents are cut into short chunks** (about 80 words) so that they fit the context window; a fact can be separated from what it is about. Lines from `--load` and `/learn` are not cut.
 - **The model rewrites the searches, sometimes into English.** Your own question is always searched too, a search that finds nothing is replaced by it, and the answer is "not found" if nothing was read at all.
 - **Scanned PDFs are not read** (no OCR), and columns and tables in PDFs often come out badly.
@@ -188,7 +189,7 @@ This section is the evidence behind the design; you do not need it to use Cortex
 | `combined` (the engine before 2026-12-04) | 17.0% | 52.7% | 6.7 – 6.8 |
 | Same model given the right paragraphs | 55.3% | 63.0% | 0.5 |
 
-On MuSiQue the difference between one search and `combined` could be chance (p = 0.26). To rerun the evaluation, download the two datasets named in the report into `data/` and use `eval_reasoning.py`. The numbers above are reproduced at commit `ea24f62`; the code has changed since.
+On MuSiQue the difference between one search and `combined` could be chance (p = 0.26). The evaluation code is no longer in the repository: its rules used fixed English and Portuguese words. The numbers above are reproduced at commit `ea24f62`; the last commit with the evaluation code is `6b18744`.
 
 ### Planner guard (used by the engine)
 

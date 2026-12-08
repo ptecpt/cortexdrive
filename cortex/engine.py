@@ -1,6 +1,4 @@
 """CortexEngine: a SQLite FTS5 archive (knowledge) plus the multi-step path of cortex.production (small local model).
-
-The path measured in docs/parte-c-resultados.md (`reasoning.combined`) is kept for the evaluation only.
 """
 
 from __future__ import annotations
